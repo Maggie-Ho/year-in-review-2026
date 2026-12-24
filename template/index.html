@@ -1,0 +1,2535 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>2026 时光胶卷 × 人生小票匣</title>
+<style>
+  :root {
+    --bg-deep: #171210;
+    --bg-mid: #231B17;
+    --bg-card: #2C221D;
+    --paper: #F7F1E6;
+    --paper-warm: #EFE5D4;
+    --ink: #241D19;
+    --ink-soft: #6C5D52;
+    --text-main: #F6EFE4;
+    --text-muted: #B6A797;
+    --accent: #E8963A;
+    --accent-glow: rgba(232, 150, 58, 0.28);
+    --stamp: #C84332;
+    --border: rgba(246, 239, 228, 0.14);
+    --sprocket: #110D0B;
+    --film-bg: #1F1916;
+    --printer-body: #322823;
+    --printer-top: #41342D;
+    --shadow-heavy: 0 28px 64px rgba(0, 0, 0, 0.52);
+    --font-serif: "Songti SC", "STSong", "Noto Serif SC", "PingFang SC", Georgia, serif;
+    --font-sans: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, sans-serif;
+    --font-mono: "SF Mono", "JetBrains Mono", Menlo, Monaco, Consolas, monospace;
+  }
+
+  [data-theme="cream-journal"] {
+    --bg-deep: #EDE5D7;
+    --bg-mid: #F6F0E4;
+    --bg-card: #FFFDF8;
+    --paper: #FFFDF8;
+    --paper-warm: #F5ECDC;
+    --ink: #2B221C;
+    --ink-soft: #756456;
+    --text-main: #2A211B;
+    --text-muted: #766558;
+    --accent: #C0562B;
+    --accent-glow: rgba(192, 86, 43, 0.18);
+    --stamp: #BA3B2C;
+    --border: rgba(43, 34, 28, 0.13);
+    --sprocket: #E4DAC9;
+    --film-bg: #26201C;
+    --printer-body: #DFD4C2;
+    --printer-top: #EFE7D9;
+    --shadow-heavy: 0 24px 52px rgba(68, 48, 30, 0.16);
+  }
+
+  [data-theme="fuji-teal"] {
+    --bg-deep: #0F1A1A;
+    --bg-mid: #162626;
+    --bg-card: #1C3030;
+    --paper: #F4F2EA;
+    --paper-warm: #E8E6DA;
+    --ink: #1C2625;
+    --ink-soft: #586A68;
+    --text-main: #F1F0E8;
+    --text-muted: #9CB4B1;
+    --accent: #52B3A0;
+    --accent-glow: rgba(82, 179, 160, 0.25);
+    --stamp: #D4523E;
+    --border: rgba(241, 240, 232, 0.14);
+    --sprocket: #0B1313;
+    --film-bg: #142222;
+    --printer-body: #233837;
+    --printer-top: #2E4746;
+    --shadow-heavy: 0 28px 64px rgba(0, 0, 0, 0.5);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { scroll-behavior: smooth; }
+  body {
+    font-family: var(--font-sans);
+    background: radial-gradient(circle at 50% 0%, var(--bg-mid), var(--bg-deep) 72%);
+    color: var(--text-main);
+    min-height: 100vh;
+    overflow-x: hidden;
+    -webkit-font-smoothing: antialiased;
+    transition: background 0.45s ease, color 0.35s ease;
+  }
+
+  /* Subtle tactile film grain overlay */
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 900;
+    opacity: 0.055;
+    background-image: radial-gradient(rgba(255,255,255,0.6) 0.6px, transparent 0.6px);
+    background-size: 4px 4px;
+  }
+
+  /* Top Floating Controls */
+  .top-bar {
+    position: fixed;
+    top: 16px;
+    left: 20px;
+    right: 20px;
+    z-index: 500;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    pointer-events: none;
+  }
+  .top-bar > * { pointer-events: auto; }
+  .brand-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 14px;
+    border-radius: 999px;
+    background: rgba(20, 16, 14, 0.52);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid var(--border);
+    font-size: 12px;
+    letter-spacing: 0.08em;
+    color: var(--text-main);
+  }
+  [data-theme="cream-journal"] .brand-pill {
+    background: rgba(255, 253, 248, 0.78);
+  }
+  .brand-dot {
+    width: 7px; height: 7px; border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 10px var(--accent);
+  }
+  .controls-group {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+  .pill-btn {
+    appearance: none;
+    border: 1px solid var(--border);
+    background: rgba(20, 16, 14, 0.56);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    color: var(--text-main);
+    font-size: 12px;
+    font-weight: 500;
+    padding: 7px 13px;
+    border-radius: 999px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    transition: transform 0.18s ease, border-color 0.2s ease, background 0.2s ease;
+  }
+  [data-theme="cream-journal"] .pill-btn {
+    background: rgba(255, 253, 248, 0.84);
+  }
+  .pill-btn:hover { transform: translateY(-1px); border-color: var(--accent); }
+  .pill-btn.primary {
+    background: var(--accent);
+    color: #1A130F;
+    border-color: transparent;
+    font-weight: 600;
+  }
+  [data-theme="cream-journal"] .pill-btn.primary { color: #FFFDF8; }
+  .theme-dots {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 10px;
+    border-radius: 999px;
+    background: rgba(20, 16, 14, 0.52);
+    backdrop-filter: blur(12px);
+    border: 1px solid var(--border);
+  }
+  [data-theme="cream-journal"] .theme-dots {
+    background: rgba(255, 253, 248, 0.84);
+  }
+  .theme-dot {
+    width: 14px; height: 14px; border-radius: 50%;
+    border: 2px solid transparent;
+    cursor: pointer;
+    transition: transform 0.18s ease, border-color 0.2s ease;
+  }
+  .theme-dot[data-t="warm-darkroom"] { background: linear-gradient(135deg, #2A1E19, #E8963A); }
+  .theme-dot[data-t="cream-journal"] { background: linear-gradient(135deg, #F5ECDC, #C0562B); }
+  .theme-dot[data-t="fuji-teal"] { background: linear-gradient(135deg, #162626, #52B3A0); }
+  .theme-dot.active { border-color: var(--text-main); transform: scale(1.16); }
+
+  /* ================= ACT 1: TEAR-TO-OPEN FILM BOX COVER ================= */
+  #stage-cover {
+    position: fixed;
+    inset: 0;
+    z-index: 400;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 72px 20px 36px;
+    background: radial-gradient(circle at 50% 42%, var(--bg-mid) 0%, var(--bg-deep) 74%);
+    transition: opacity 0.65s ease, transform 0.65s ease, visibility 0.65s;
+  }
+  #stage-cover.opened {
+    opacity: 0;
+    transform: scale(1.06);
+    visibility: hidden;
+    pointer-events: none;
+  }
+  .cover-eyebrow {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    letter-spacing: 0.24em;
+    color: var(--accent);
+    text-transform: uppercase;
+    margin-bottom: 14px;
+    opacity: 0.92;
+  }
+  .cover-title {
+    font-family: var(--font-serif);
+    font-size: clamp(28px, 4.4vw, 44px);
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-align: center;
+    margin-bottom: 10px;
+  }
+  .cover-sub {
+    font-size: 14px;
+    color: var(--text-muted);
+    margin-bottom: 34px;
+    text-align: center;
+    max-width: 460px;
+    line-height: 1.65;
+  }
+
+  /* Retro 35mm Film Box */
+  .film-box-wrap {
+    position: relative;
+    width: min(420px, 90vw);
+    aspect-ratio: 16 / 10.6;
+    perspective: 1200px;
+    user-select: none;
+    touch-action: none;
+  }
+  .film-box {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    border-radius: 18px;
+    background:
+      linear-gradient(145deg, #2C211B 0%, #1C1512 58%, #15100D 100%);
+    border: 1px solid rgba(232, 150, 58, 0.34);
+    box-shadow: var(--shadow-heavy), inset 0 1px 0 rgba(255, 240, 215, 0.16);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: 22px 26px;
+    color: #F7EFE3;
+  }
+  [data-theme="fuji-teal"] .film-box {
+    background: linear-gradient(145deg, #1E3433 0%, #132222 60%, #0E1919 100%);
+    border-color: rgba(82, 179, 160, 0.38);
+  }
+  .film-box::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background:
+      radial-gradient(circle at 84% 18%, rgba(232, 150, 58, 0.24), transparent 44%),
+      repeating-linear-gradient(90deg, rgba(255,255,255,0.02) 0 2px, transparent 2px 12px);
+    pointer-events: none;
+  }
+  .box-top-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    z-index: 2;
+  }
+  .box-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 6px;
+    background: var(--accent);
+    color: #1A130F;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+  }
+  .box-iso {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: rgba(247, 239, 227, 0.62);
+    text-align: right;
+    line-height: 1.5;
+  }
+  .box-center-year {
+    z-index: 2;
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    margin-top: -10px;
+    margin-bottom: 44px;
+  }
+  .box-year-num {
+    font-family: var(--font-serif);
+    font-size: clamp(48px, 8vw, 66px);
+    font-weight: 800;
+    line-height: 1;
+    letter-spacing: -0.02em;
+    background: linear-gradient(180deg, #FFF7E8 0%, #E7C28D 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+  .box-keyword-tag {
+    border: 1px solid rgba(247, 239, 227, 0.28);
+    border-radius: 8px;
+    padding: 5px 11px;
+    font-size: 13px;
+    color: #F7EFE3;
+    background: rgba(0, 0, 0, 0.22);
+  }
+  .box-bottom-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    z-index: 2;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: rgba(247, 239, 227, 0.56);
+  }
+
+  /* Interactive Tearable Paper Seal */
+  .seal-track {
+    position: absolute;
+    left: -10px;
+    right: -10px;
+    top: 67%;
+    transform: translateY(-50%);
+    height: 54px;
+    z-index: 10;
+    cursor: grab;
+    display: flex;
+    align-items: center;
+  }
+  .seal-track:active { cursor: grabbing; }
+  .seal-strip {
+    position: relative;
+    width: 100%;
+    height: 46px;
+    background: linear-gradient(180deg, #F6ECDC 0%, #E7D5B9 100%);
+    color: #2B2019;
+    border-top: 1.5px dashed rgba(132, 92, 54, 0.55);
+    border-bottom: 1.5px dashed rgba(132, 92, 54, 0.55);
+    box-shadow: 0 10px 24px rgba(0, 0, 0, 0.36);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    transition: transform 0.25s ease, opacity 0.25s ease;
+  }
+  .seal-progress-fill {
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 0%;
+    background: repeating-linear-gradient(
+      -45deg,
+      rgba(200, 67, 50, 0.16),
+      rgba(200, 67, 50, 0.16) 8px,
+      rgba(232, 150, 58, 0.2) 8px,
+      rgba(232, 150, 58, 0.2) 16px
+    );
+    pointer-events: none;
+  }
+  .seal-label {
+    position: relative;
+    z-index: 2;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    color: #3A271B;
+  }
+  .seal-tab {
+    position: absolute;
+    left: 10px;
+    z-index: 4;
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    background: var(--stamp);
+    color: #FFFDF8;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 14px;
+    font-weight: 700;
+    box-shadow: 0 4px 12px rgba(200, 67, 50, 0.45);
+    pointer-events: none;
+    transition: left 0.08s linear;
+  }
+  .seal-track.tearing .seal-strip {
+    transform: rotate(-1.5deg) translateY(2px);
+  }
+  .seal-track.torn .seal-strip {
+    transform: translateX(115%) rotate(9deg);
+    opacity: 0;
+  }
+  .cover-hint {
+    margin-top: 26px;
+    font-size: 13px;
+    color: var(--text-muted);
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .quick-open-link {
+    background: none;
+    border: none;
+    color: var(--accent);
+    font-size: 13px;
+    cursor: pointer;
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+
+  /* ================= MAIN EXPERIENCE ================= */
+  #main-app {
+    max-width: 1180px;
+    margin: 0 auto;
+    padding: 84px 20px 100px;
+    opacity: 0;
+    transform: translateY(22px);
+    transition: opacity 0.7s ease, transform 0.7s ease;
+  }
+  #main-app.visible {
+    opacity: 1;
+    transform: translateY(0);
+  }
+
+  .hero-header {
+    text-align: center;
+    max-width: 720px;
+    margin: 0 auto 42px;
+  }
+  .hero-kicker {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    letter-spacing: 0.18em;
+    color: var(--accent);
+    margin-bottom: 12px;
+  }
+  .hero-h1 {
+    font-family: var(--font-serif);
+    font-size: clamp(30px, 4.5vw, 48px);
+    font-weight: 700;
+    line-height: 1.2;
+    margin-bottom: 12px;
+  }
+  .hero-lead {
+    font-size: 15px;
+    color: var(--text-muted);
+    line-height: 1.75;
+  }
+
+  .section-block {
+    margin-bottom: 64px;
+  }
+  .section-head {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 20px;
+    flex-wrap: wrap;
+  }
+  .section-num {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--accent);
+    letter-spacing: 0.14em;
+    margin-bottom: 4px;
+  }
+  .section-title {
+    font-family: var(--font-serif);
+    font-size: clamp(22px, 3vw, 28px);
+    font-weight: 700;
+  }
+  .section-tip {
+    font-size: 13px;
+    color: var(--text-muted);
+  }
+
+  /* ================= ACT 2: 35MM FILMSTRIP & FLIPPABLE POLAROIDS ================= */
+  .filmstrip-shell {
+    position: relative;
+    background: var(--film-bg);
+    border-radius: 20px;
+    border: 1px solid var(--border);
+    box-shadow: var(--shadow-heavy);
+    padding: 20px 0;
+    overflow: hidden;
+  }
+  .sprocket-row {
+    height: 22px;
+    display: flex;
+    align-items: center;
+    padding: 0 18px;
+    gap: 20px;
+    opacity: 0.9;
+    overflow: hidden;
+  }
+  .sprocket-hole {
+    flex: 0 0 22px;
+    height: 13px;
+    border-radius: 3px;
+    background: var(--sprocket);
+    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.55);
+  }
+  .film-meta-bar {
+    display: flex;
+    justify-content: space-between;
+    padding: 6px 24px 8px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    letter-spacing: 0.16em;
+    color: var(--accent);
+    opacity: 0.85;
+  }
+  .filmstrip-track {
+    display: flex;
+    gap: 24px;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    padding: 18px 28px 24px;
+    scrollbar-width: none;
+  }
+  .filmstrip-track::-webkit-scrollbar { display: none; }
+
+  .polaroid-slot {
+    flex: 0 0 290px;
+    scroll-snap-align: center;
+    perspective: 1100px;
+  }
+  .polaroid-card {
+    position: relative;
+    width: 100%;
+    height: 392px;
+    transform-style: preserve-3d;
+    transition: transform 0.72s cubic-bezier(0.22, 1, 0.36, 1);
+    cursor: pointer;
+  }
+  .polaroid-slot:nth-child(odd) .polaroid-card:not(.flipped) { transform: rotate(-1.1deg); }
+  .polaroid-slot:nth-child(even) .polaroid-card:not(.flipped) { transform: rotate(1deg); }
+  .polaroid-slot:hover .polaroid-card:not(.flipped) { transform: translateY(-6px) rotate(0deg); }
+  .polaroid-card.flipped { transform: rotateY(180deg) !important; }
+
+  .polaroid-face {
+    position: absolute;
+    inset: 0;
+    backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
+    border-radius: 10px;
+    background: var(--paper);
+    color: var(--ink);
+    padding: 14px 14px 18px;
+    box-shadow: 0 16px 34px rgba(0, 0, 0, 0.36);
+    display: flex;
+    flex-direction: column;
+  }
+  .polaroid-photo-wrap {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 1 / 1;
+    border-radius: 5px;
+    overflow: hidden;
+    background: #231C18;
+    margin-bottom: 14px;
+  }
+  .polaroid-photo-wrap img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+    transition: filter 0.9s ease, opacity 0.9s ease;
+  }
+  .polaroid-photo-wrap.developing img {
+    filter: brightness(1.55) sepia(0.45) contrast(0.75) blur(3px);
+    opacity: 0.75;
+  }
+  .photo-date-stamp {
+    position: absolute;
+    right: 10px;
+    bottom: 8px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    color: #FF9C38;
+    text-shadow: 0 1px 6px rgba(0, 0, 0, 0.85);
+    pointer-events: none;
+  }
+  .polaroid-caption-row {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+    flex: 1;
+  }
+  .polaroid-title {
+    font-family: var(--font-serif);
+    font-size: 17px;
+    font-weight: 700;
+    line-height: 1.3;
+    margin-bottom: 4px;
+  }
+  .polaroid-month {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--ink-soft);
+  }
+  .flip-hint-chip {
+    flex-shrink: 0;
+    font-size: 11px;
+    padding: 4px 8px;
+    border-radius: 999px;
+    background: var(--paper-warm);
+    color: var(--ink-soft);
+    border: 1px solid rgba(36, 29, 25, 0.12);
+  }
+
+  /* Polaroid Back Face */
+  .polaroid-back {
+    transform: rotateY(180deg);
+    background:
+      linear-gradient(180deg, var(--paper) 0%, var(--paper-warm) 100%);
+    padding: 22px 20px;
+    justify-content: space-between;
+  }
+  .back-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-bottom: 1px dashed rgba(36, 29, 25, 0.22);
+    padding-bottom: 10px;
+  }
+  .back-frame-id {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--ink-soft);
+    letter-spacing: 0.1em;
+  }
+  .back-stamp {
+    display: inline-block;
+    padding: 3px 9px;
+    border: 1.8px solid var(--stamp);
+    color: var(--stamp);
+    border-radius: 4px;
+    font-size: 11px;
+    font-weight: 700;
+    transform: rotate(-4deg);
+  }
+  .back-note {
+    font-family: var(--font-serif);
+    font-size: 17px;
+    line-height: 1.85;
+    color: var(--ink);
+    padding: 12px 2px;
+    flex: 1;
+    display: flex;
+    align-items: center;
+  }
+  .back-footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 12px;
+    color: var(--ink-soft);
+    border-top: 1px dashed rgba(36, 29, 25, 0.18);
+    padding-top: 10px;
+  }
+
+  .film-nav-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 6px 24px 0;
+  }
+  .film-nav-btns {
+    display: flex;
+    gap: 8px;
+  }
+  .icon-round-btn {
+    width: 34px; height: 34px; border-radius: 50%;
+    border: 1px solid rgba(255,255,255,0.2);
+    background: rgba(255,255,255,0.06);
+    color: #F6EFE4;
+    cursor: pointer;
+    font-size: 15px;
+    display: flex; align-items: center; justify-content: center;
+    transition: background 0.2s ease, border-color 0.2s ease;
+  }
+  .icon-round-btn:hover { background: var(--accent); color: #19130F; border-color: var(--accent); }
+
+  /* ================= ACT 3: THERMAL LIFE RECEIPT PRINTER ================= */
+  .receipt-grid {
+    display: grid;
+    grid-template-columns: minmax(290px, 390px) minmax(300px, 1fr);
+    gap: 32px;
+    align-items: start;
+  }
+  @media (max-width: 840px) {
+    .receipt-grid { grid-template-columns: 1fr; }
+  }
+  .printer-unit {
+    background: linear-gradient(180deg, var(--printer-top) 0%, var(--printer-body) 100%);
+    border-radius: 22px;
+    padding: 24px 22px 26px;
+    border: 1px solid var(--border);
+    box-shadow: var(--shadow-heavy), inset 0 1px 0 rgba(255,255,255,0.16);
+    position: relative;
+  }
+  .printer-top-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 18px;
+  }
+  .printer-model {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    letter-spacing: 0.16em;
+    opacity: 0.78;
+  }
+  .printer-led-wrap {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    opacity: 0.85;
+  }
+  .printer-led {
+    width: 9px; height: 9px; border-radius: 50%;
+    background: #48D17A;
+    box-shadow: 0 0 10px rgba(72, 209, 122, 0.8);
+    animation: pulseLed 2.2s infinite ease-in-out;
+  }
+  @keyframes pulseLed {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.38; }
+  }
+  .printer-desc {
+    font-size: 14px;
+    color: var(--text-muted);
+    line-height: 1.7;
+    margin-bottom: 20px;
+  }
+  .print-cta-btn {
+    width: 100%;
+    padding: 15px 18px;
+    border-radius: 14px;
+    border: none;
+    background: linear-gradient(180deg, var(--accent) 0%, #CC7722 100%);
+    color: #19120E;
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    cursor: pointer;
+    box-shadow: 0 10px 24px var(--accent-glow), inset 0 1px 0 rgba(255,255,255,0.38);
+    transition: transform 0.15s ease, box-shadow 0.2s ease;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+  }
+  [data-theme="cream-journal"] .print-cta-btn {
+    background: linear-gradient(180deg, #C85A2D 0%, #A9451D 100%);
+    color: #FFFDF8;
+  }
+  [data-theme="fuji-teal"] .print-cta-btn {
+    background: linear-gradient(180deg, #5BC0AC 0%, #3E9484 100%);
+    color: #0E1A1A;
+  }
+  .print-cta-btn:active { transform: translateY(2px); }
+  .printer-actions-sub {
+    display: flex;
+    gap: 10px;
+    margin-top: 12px;
+  }
+  .sub-action-btn {
+    flex: 1;
+    padding: 10px 12px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: rgba(0, 0, 0, 0.16);
+    color: var(--text-main);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: border-color 0.2s ease, background 0.2s ease;
+  }
+  [data-theme="cream-journal"] .sub-action-btn {
+    background: rgba(255, 253, 248, 0.72);
+  }
+  .sub-action-btn:hover { border-color: var(--accent); }
+  .printer-slot {
+    margin-top: 22px;
+    height: 14px;
+    border-radius: 999px;
+    background: #0F0C0A;
+    box-shadow: inset 0 3px 6px rgba(0, 0, 0, 0.85), 0 1px 0 rgba(255, 255, 255, 0.1);
+  }
+
+  /* Thermal Paper Receipt */
+  .receipt-stage {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-height: 460px;
+  }
+  .receipt-paper-wrap {
+    width: min(400px, 100%);
+    overflow: hidden;
+    position: relative;
+    border-radius: 4px 4px 0 0;
+    padding-bottom: 14px;
+  }
+  .receipt-paper {
+    background: #FAF5EB;
+    color: #26201C;
+    padding: 28px 26px 34px;
+    position: relative;
+    box-shadow: 0 22px 48px rgba(0, 0, 0, 0.34);
+    transform: translateY(-92%);
+    opacity: 0.25;
+    transition: transform 1.45s cubic-bezier(0.22, 0.9, 0.28, 1), opacity 0.4s ease;
+    font-family: var(--font-mono);
+  }
+  .receipt-paper.printed {
+    transform: translateY(0%);
+    opacity: 1;
+  }
+  /* Serrated bottom edge */
+  .receipt-paper::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: -10px;
+    height: 10px;
+    background:
+      linear-gradient(135deg, #FAF5EB 50%, transparent 50%) -8px 0/16px 10px repeat-x,
+      linear-gradient(225deg, #FAF5EB 50%, transparent 50%) -8px 0/16px 10px repeat-x;
+  }
+  .rc-header {
+    text-align: center;
+    padding-bottom: 14px;
+    border-bottom: 1.5px dashed rgba(38, 32, 28, 0.28);
+    margin-bottom: 14px;
+  }
+  .rc-store {
+    font-size: 11px;
+    letter-spacing: 0.22em;
+    color: #7C6C5E;
+    margin-bottom: 5px;
+  }
+  .rc-title {
+    font-family: var(--font-serif);
+    font-size: 22px;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    margin-bottom: 6px;
+  }
+  .rc-meta {
+    font-size: 11px;
+    color: #7C6C5E;
+    display: flex;
+    justify-content: space-between;
+    margin-top: 8px;
+  }
+  .rc-items {
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 11px;
+    padding: 4px 0 16px;
+    border-bottom: 1.5px dashed rgba(38, 32, 28, 0.28);
+  }
+  .rc-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 12px;
+    font-size: 13px;
+    line-height: 1.5;
+  }
+  .rc-item-k {
+    font-family: var(--font-sans);
+    color: #54473E;
+  }
+  .rc-item-dots {
+    flex: 1;
+    border-bottom: 1px dotted rgba(38, 32, 28, 0.25);
+    margin: 0 4px;
+  }
+  .rc-item-v {
+    font-weight: 700;
+    color: #1F1916;
+    text-align: right;
+    font-family: var(--font-sans);
+  }
+  .rc-total-box {
+    padding: 16px 0 22px;
+    border-bottom: 1.5px dashed rgba(38, 32, 28, 0.28);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .rc-total-row {
+    display: flex;
+    justify-content: space-between;
+    font-size: 13px;
+    font-weight: 700;
+  }
+  .rc-summary {
+    font-family: var(--font-serif);
+    font-size: 14px;
+    color: #3B3028;
+    line-height: 1.65;
+    margin-top: 6px;
+    padding-right: 98px;
+    min-height: 52px;
+  }
+  .rc-barcode {
+    margin-top: 16px;
+    height: 36px;
+    background: repeating-linear-gradient(
+      90deg,
+      #231D1A 0 2px, transparent 2px 4px,
+      #231D1A 4px 7px, transparent 7px 9px,
+      #231D1A 9px 10px, transparent 10px 13px,
+      #231D1A 13px 16px, transparent 16px 18px
+    );
+    opacity: 0.82;
+  }
+  .rc-code-text {
+    text-align: center;
+    font-size: 10px;
+    letter-spacing: 0.26em;
+    color: #7A6B5D;
+    margin-top: 6px;
+  }
+  .rc-stamp {
+    position: absolute;
+    right: 22px;
+    bottom: 108px;
+    width: 82px;
+    height: 82px;
+    border-radius: 50%;
+    border: 2.5px solid var(--stamp);
+    color: var(--stamp);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--font-serif);
+    font-weight: 800;
+    font-size: 13px;
+    line-height: 1.25;
+    transform: rotate(-14deg) scale(1.6);
+    opacity: 0;
+    pointer-events: none;
+    background: rgba(250, 245, 235, 0.72);
+    transition: transform 0.34s cubic-bezier(0.2, 1.35, 0.4, 1), opacity 0.25s ease;
+  }
+  .rc-stamp::before {
+    content: "";
+    position: absolute;
+    inset: 4px;
+    border-radius: 50%;
+    border: 1px dashed var(--stamp);
+  }
+  .receipt-paper.stamped .rc-stamp {
+    transform: rotate(-14deg) scale(1);
+    opacity: 0.92;
+  }
+
+  /* ================= ACT 4: 2027 BLIND-BOX FORTUNE & EXPORT ================= */
+  .fortune-card-shell {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 22px;
+    padding: 30px 28px;
+    box-shadow: var(--shadow-heavy);
+    display: grid;
+    grid-template-columns: 1.15fr 1fr;
+    gap: 28px;
+    align-items: center;
+  }
+  @media (max-width: 800px) {
+    .fortune-card-shell { grid-template-columns: 1fr; padding: 24px 20px; }
+  }
+  .fortune-ticket {
+    background: linear-gradient(135deg, var(--paper) 0%, var(--paper-warm) 100%);
+    color: var(--ink);
+    border-radius: 16px;
+    padding: 24px 24px 22px;
+    border: 1.5px solid rgba(180, 128, 66, 0.42);
+    position: relative;
+    overflow: hidden;
+    min-height: 196px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    transition: transform 0.35s ease;
+  }
+  .fortune-ticket.pop {
+    animation: ticketPop 0.46s cubic-bezier(0.2, 1.3, 0.35, 1);
+  }
+  @keyframes ticketPop {
+    0% { transform: scale(0.94) rotate(-1.5deg); }
+    60% { transform: scale(1.03) rotate(0.8deg); }
+    100% { transform: scale(1) rotate(0deg); }
+  }
+  .fortune-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .fortune-rank {
+    background: var(--stamp);
+    color: #FFFDF8;
+    font-size: 12px;
+    font-weight: 700;
+    padding: 4px 10px;
+    border-radius: 6px;
+    letter-spacing: 0.1em;
+  }
+  .fortune-no {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--ink-soft);
+  }
+  .fortune-text {
+    font-family: var(--font-serif);
+    font-size: 21px;
+    font-weight: 700;
+    line-height: 1.55;
+    margin: 16px 0 12px;
+  }
+  .fortune-sub {
+    font-size: 13px;
+    color: var(--ink-soft);
+  }
+  .fortune-controls {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .fortune-controls h3 {
+    font-family: var(--font-serif);
+    font-size: 22px;
+  }
+  .fortune-controls p {
+    font-size: 14px;
+    color: var(--text-muted);
+    line-height: 1.7;
+  }
+  .cta-stack {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 6px;
+  }
+  .big-btn {
+    padding: 12px 18px;
+    border-radius: 12px;
+    border: 1px solid var(--border);
+    background: rgba(255,255,255,0.06);
+    color: var(--text-main);
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    transition: transform 0.16s ease, border-color 0.2s ease, background 0.2s ease;
+  }
+  [data-theme="cream-journal"] .big-btn {
+    background: var(--paper-warm);
+  }
+  .big-btn:hover { transform: translateY(-1px); border-color: var(--accent); }
+  .big-btn.accent {
+    background: var(--accent);
+    color: #1A130F;
+    border-color: transparent;
+  }
+  [data-theme="cream-journal"] .big-btn.accent { color: #FFFDF8; }
+
+  .footer-sign {
+    text-align: center;
+    font-size: 12px;
+    color: var(--text-muted);
+    margin-top: 40px;
+    opacity: 0.78;
+  }
+
+  /* ================= ZERO-CODE EDITOR DRAWER ================= */
+  .drawer-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 700;
+    background: rgba(0, 0, 0, 0.56);
+    backdrop-filter: blur(4px);
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 0.28s ease, visibility 0.28s;
+  }
+  .drawer-backdrop.open { opacity: 1; visibility: visible; }
+  .editor-drawer {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: min(460px, 96vw);
+    z-index: 750;
+    background: var(--bg-mid);
+    color: var(--text-main);
+    border-left: 1px solid var(--border);
+    box-shadow: -20px 0 60px rgba(0, 0, 0, 0.45);
+    transform: translateX(104%);
+    transition: transform 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+    display: flex;
+    flex-direction: column;
+  }
+  .editor-drawer.open { transform: translateX(0); }
+  .drawer-header {
+    padding: 18px 20px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .drawer-header h3 {
+    font-family: var(--font-serif);
+    font-size: 18px;
+  }
+  .drawer-tabs {
+    display: flex;
+    gap: 6px;
+    padding: 12px 20px 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .drawer-tab {
+    padding: 8px 12px 10px;
+    background: none;
+    border: none;
+    border-bottom: 2px solid transparent;
+    color: var(--text-muted);
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .drawer-tab.active {
+    color: var(--accent);
+    border-bottom-color: var(--accent);
+  }
+  .drawer-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 18px 20px 28px;
+  }
+  .field-group { margin-bottom: 15px; }
+  .field-group label {
+    display: block;
+    font-size: 12px;
+    color: var(--text-muted);
+    margin-bottom: 6px;
+  }
+  .field-input, .field-textarea {
+    width: 100%;
+    padding: 9px 12px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: rgba(0, 0, 0, 0.18);
+    color: var(--text-main);
+    font-family: var(--font-sans);
+    font-size: 13px;
+    outline: none;
+  }
+  [data-theme="cream-journal"] .field-input,
+  [data-theme="cream-journal"] .field-textarea {
+    background: #FFFDF8;
+  }
+  .field-input:focus, .field-textarea:focus { border-color: var(--accent); }
+  .field-textarea { min-height: 68px; resize: vertical; line-height: 1.5; }
+  .edit-card {
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 12px;
+    margin-bottom: 12px;
+    background: rgba(0, 0, 0, 0.12);
+  }
+  [data-theme="cream-journal"] .edit-card { background: rgba(255,253,248,0.7); }
+  .edit-card-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 10px;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--accent);
+  }
+  .upload-btn-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 5px 10px;
+    border-radius: 8px;
+    border: 1px solid var(--accent);
+    color: var(--accent);
+    font-size: 11px;
+    cursor: pointer;
+  }
+  .row-2 {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+  .drawer-footer {
+    padding: 14px 20px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .toast {
+    position: fixed;
+    left: 50%;
+    bottom: 28px;
+    transform: translateX(-50%) translateY(20px);
+    background: #221B17;
+    color: #F7EFE3;
+    border: 1px solid var(--accent);
+    padding: 10px 18px;
+    border-radius: 999px;
+    font-size: 13px;
+    z-index: 950;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.25s ease, transform 0.25s ease;
+    box-shadow: 0 12px 28px rgba(0,0,0,0.38);
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+</style>
+</head>
+<body data-theme="warm-darkroom">
+
+  <!-- Top Controls -->
+  <div class="top-bar">
+    <div class="brand-pill">
+      <span class="brand-dot"></span>
+      <span id="top-brand-text">2026 时光胶卷</span>
+    </div>
+    <div class="controls-group">
+      <div class="theme-dots" title="切换胶片滤镜风格">
+        <button class="theme-dot active" data-t="warm-darkroom" title="暗房暖胶片" aria-label="暗房暖胶片"></button>
+        <button class="theme-dot" data-t="cream-journal" title="冬日奶油纸" aria-label="冬日奶油纸"></button>
+        <button class="theme-dot" data-t="fuji-teal" title="复古富士青" aria-label="复古富士青"></button>
+      </div>
+      <button class="pill-btn" id="btn-sound" title="开关胶片与小票音效">🔊 音效开</button>
+      <button class="pill-btn primary" id="btn-open-editor">✎ 换成我的 2026</button>
+    </div>
+  </div>
+
+  <!-- ACT 1: Tear-to-Open Unboxing Stage -->
+  <section id="stage-cover" aria-label="撕开 2026 胶卷封条">
+    <div class="cover-eyebrow">ARCHIVE ROLL · NO.2026 · 35MM</div>
+    <h1 class="cover-title" id="cover-title">巴旦木的 2026 时光胶卷</h1>
+    <p class="cover-sub" id="cover-sub">这一年的 5 个定格瞬间，和一张还没打印出来的 2026 人生结算单，都装在这个小铁盒里。</p>
+
+    <div class="film-box-wrap" id="film-box-wrap">
+      <div class="film-box">
+        <div class="box-top-row">
+          <span class="box-badge">COLOR 400 · 2026</span>
+          <div class="box-iso">36 EXP · 35MM<br>MEMORY EDITION</div>
+        </div>
+        <div class="box-center-year">
+          <div class="box-year-num">2026</div>
+          <div class="box-keyword-tag" id="cover-keyword">年度词：轻装上阵</div>
+        </div>
+        <div class="box-bottom-row">
+          <span id="cover-owner-tag">DEVELOPED FOR: 巴旦木</span>
+          <span>SEALED 2026.12</span>
+        </div>
+      </div>
+
+      <!-- Tearable Paper Seal -->
+      <div class="seal-track" id="seal-track" role="button" tabindex="0" aria-label="向右滑动或点击撕开 2026 封条">
+        <div class="seal-strip">
+          <div class="seal-progress-fill" id="seal-progress-fill"></div>
+          <div class="seal-tab" id="seal-tab">✂</div>
+          <div class="seal-label">
+            <span>向右滑动撕开 2026 封条</span>
+            <span>→</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="cover-hint">
+      <span>拖动红色剪刀，或直接</span>
+      <button class="quick-open-link" id="btn-quick-open">点这里一键拆封</button>
+    </div>
+  </section>
+
+  <!-- MAIN INTERACTIVE MEMORY STUDIO -->
+  <main id="main-app">
+    <header class="hero-header">
+      <div class="hero-kicker" id="hero-kicker">ROLL #2026 · 已显影完成</div>
+      <h1 class="hero-h1" id="hero-title">把 2026 冲洗成一卷胶片</h1>
+      <p class="hero-lead" id="hero-lead">左右滑动翻看今年的 5 帧高光，点任意一张拍立得能翻到背面看心里话；往下走，还能亲手打一张属于你的 2026 人生结算小票。</p>
+    </header>
+
+    <!-- ACT 2: 35mm Filmstrip -->
+    <section class="section-block" id="sec-filmstrip">
+      <div class="section-head">
+        <div>
+          <div class="section-num">PART 01 · 35MM MEMORY ROLL</div>
+          <h2 class="section-title">今年最舍不得删的 5 帧</h2>
+        </div>
+        <div class="section-tip">👆 点击任意拍立得，翻转查看背面手写批注</div>
+      </div>
+
+      <div class="filmstrip-shell">
+        <div class="sprocket-row" id="sprocket-top"></div>
+        <div class="film-meta-bar">
+          <span>▲ KODAK MEMORY 400</span>
+          <span id="film-owner-strip">ARCHIVE · 2026</span>
+          <span>FRAMES 01A — 05A ▲</span>
+        </div>
+
+        <div class="filmstrip-track" id="filmstrip-track"></div>
+
+        <div class="film-nav-row">
+          <span class="section-tip" style="color: rgba(246,239,228,0.68);">左右滑动胶卷 · 支持在右上角替换为你的真实照片</span>
+          <div class="film-nav-btns">
+            <button class="icon-round-btn" id="btn-film-prev" aria-label="上一张">←</button>
+            <button class="icon-round-btn" id="btn-film-next" aria-label="下一张">→</button>
+          </div>
+        </div>
+        <div class="sprocket-row" id="sprocket-bottom" style="margin-top: 12px;"></div>
+      </div>
+    </section>
+
+    <!-- ACT 3: Thermal Life Receipt Printer -->
+    <section class="section-block" id="sec-receipt">
+      <div class="section-head">
+        <div>
+          <div class="section-num">PART 02 · LIFE RECEIPT PRINTER</div>
+          <h2 class="section-title">打印我的 2026 人生小票</h2>
+        </div>
+        <div class="section-tip">不写冰冷 KPI，只结算这一年真正发光的小事</div>
+      </div>
+
+      <div class="receipt-grid">
+        <div class="printer-unit">
+          <div class="printer-top-bar">
+            <span class="printer-model">THERMAL-2026 · MINI</span>
+            <span class="printer-led-wrap"><span class="printer-led"></span>READY</span>
+          </div>
+          <p class="printer-desc">
+            按下按钮，把这一年去过的地方、熬过的夜、最想感谢的人，打印成一张带红章的复古热敏小票。支持一键导出 3:4 高清纪念图。
+          </p>
+          <button class="print-cta-btn" id="btn-print-receipt">
+            <span>🖨</span>
+            <span id="print-btn-text">按下打印 2026 人生小票</span>
+          </button>
+          <div class="printer-actions-sub">
+            <button class="sub-action-btn" id="btn-save-receipt-png">✂ 保存 3:4 小票图 (PNG)</button>
+            <button class="sub-action-btn" id="btn-reprint">↻ 重新出纸</button>
+          </div>
+          <div class="printer-slot"></div>
+        </div>
+
+        <div class="receipt-stage">
+          <div class="receipt-paper-wrap">
+            <article class="receipt-paper" id="receipt-paper">
+              <div class="rc-header">
+                <div class="rc-store">TIME ARCHIVE · 2026</div>
+                <div class="rc-title">2026 人生结算单</div>
+                <div class="rc-meta">
+                  <span id="rc-owner">客户：巴旦木</span>
+                  <span id="rc-date">NO.2026-1231</span>
+                </div>
+              </div>
+              <ul class="rc-items" id="rc-items"></ul>
+              <div class="rc-total-box">
+                <div class="rc-total-row">
+                  <span>年度关键词</span>
+                  <span id="rc-keyword">轻装上阵</span>
+                </div>
+                <div class="rc-total-row">
+                  <span>结算状态</span>
+                  <span>2026 已全额结清</span>
+                </div>
+                <div class="rc-summary" id="rc-summary">今年也认真生活了，余额与勇气全部转入 2027。</div>
+              </div>
+              <div class="rc-barcode"></div>
+              <div class="rc-code-text" id="rc-code-text">2026-12-31-MEMORY-ARCHIVED</div>
+              <div class="rc-stamp" id="rc-stamp">
+                <span>2026</span>
+                <span id="rc-stamp-text">辛苦了</span>
+              </div>
+            </article>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ACT 4: 2027 Blind-Box Fortune & One-Click Export -->
+    <section class="section-block" id="sec-fortune">
+      <div class="section-head">
+        <div>
+          <div class="section-num">PART 03 · 2027 CAPSULE &amp; SHARE</div>
+          <h2 class="section-title">抽一枚 2027 胶片签，打包带走</h2>
+        </div>
+        <div class="section-tip">零代码编辑后，既能存高清纪念卡，也能导出独立网页发给朋友</div>
+      </div>
+
+      <div class="fortune-card-shell">
+        <div class="fortune-ticket" id="fortune-ticket">
+          <div class="fortune-top">
+            <span class="fortune-rank" id="fortune-rank">2027 · 上上签</span>
+            <span class="fortune-no" id="fortune-no">CAPSULE #01</span>
+          </div>
+          <div class="fortune-text" id="fortune-text">少一点内耗，多去见想见的人，好消息正在路上。</div>
+          <div class="fortune-sub" id="fortune-sub">幸运胶片色：琥珀暖金 · 宜出发、宜记录、宜对自己更好一点</div>
+        </div>
+
+        <div class="fortune-controls">
+          <h3>把这一年变成可以送人的礼物</h3>
+          <p>点击右上角「换成我的 2026」，不用写一行代码，直接换上你的照片、小票明细和签文。导出成单文件 HTML 后，发给朋友或恋人点开就能亲手撕封条。</p>
+          <div class="cta-stack">
+            <button class="big-btn accent" id="btn-draw-fortune">🎲 再抽一枚 2027 签</button>
+            <button class="big-btn" id="btn-save-poster-png">🖼 保存年度纪念长图 (PNG)</button>
+            <button class="big-btn" id="btn-export-html">📦 导出专属单文件网页 (.html)</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="footer-sign">
+      <span id="footer-note">2026 时光胶卷 × 人生小票匣 · 纯本地单文件运行，你的照片与文字不会上传至任何服务器</span>
+    </div>
+  </main>
+
+  <!-- ZERO-CODE EDITOR DRAWER -->
+  <div class="drawer-backdrop" id="drawer-backdrop"></div>
+  <aside class="editor-drawer" id="editor-drawer" aria-label="零代码自定义面板">
+    <div class="drawer-header">
+      <h3>✎ 换成我的 2026</h3>
+      <button class="pill-btn" id="btn-close-editor">✕ 关闭</button>
+    </div>
+    <div class="drawer-tabs">
+      <button class="drawer-tab active" data-tab="basic">基本信息</button>
+      <button class="drawer-tab" data-tab="photos">5 帧胶卷照片</button>
+      <button class="drawer-tab" data-tab="receipt">人生小票 &amp; 签</button>
+    </div>
+    <div class="drawer-body" id="drawer-body"></div>
+    <div class="drawer-footer">
+      <button class="big-btn accent" style="flex:1;justify-content:center;" id="btn-drawer-export-html">📦 导出我的专属网页 (.html)</button>
+      <button class="big-btn" id="btn-reset-default">重置示例</button>
+    </div>
+  </aside>
+
+  <div class="toast" id="toast"></div>
+
+<script>
+// ==================== PROCEDURAL FILM ART FALLBACKS (ZERO-DEPENDENCY) ====================
+function makeFilmArtDataUrl(kind) {
+  const svgs = {
+    spring: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600">
+      <defs>
+        <linearGradient id="g1" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#F6DFC4"/><stop offset="55%" stop-color="#E8B88A"/><stop offset="100%" stop-color="#B97B56"/></linearGradient>
+        <radialGradient id="sun1" cx="76%" cy="22%" r="48%"><stop offset="0%" stop-color="#FFF7E2" stop-opacity="0.95"/><stop offset="100%" stop-color="#FFF7E2" stop-opacity="0"/></radialGradient>
+      </defs>
+      <rect width="600" height="600" fill="url(#g1)"/>
+      <rect width="600" height="600" fill="url(#sun1)"/>
+      <g opacity="0.22" fill="#6B3D28">
+        <polygon points="0,0 190,0 60,600 0,600"/><polygon points="240,0 320,0 180,600 100,600"/>
+      </g>
+      <rect x="0" y="395" width="600" height="205" fill="#C99B72"/>
+      <rect x="0" y="395" width="600" height="10" fill="#B2835B"/>
+      <ellipse cx="315" cy="465" rx="115" ry="30" fill="#8C5D3B" opacity="0.25"/>
+      <ellipse cx="300" cy="445" rx="92" ry="24" fill="#FBF5EA"/>
+      <path d="M235 340 h130 v78 c0 28-26 44-65 44 s-65-16-65-44 z" fill="#F6EFE2"/>
+      <path d="M365 358 c26 0 38 14 38 30 s-12 30-38 30" fill="none" stroke="#F6EFE2" stroke-width="14" stroke-linecap="round"/>
+      <ellipse cx="300" cy="340" rx="65" ry="16" fill="#C98A56"/>
+      <path d="M276 340 c12-7 36-7 48 0 c-10 8-38 8-48 0z" fill="#F6E4CE" opacity="0.85"/>
+      <g fill="#F4C2C7" opacity="0.88">
+        <circle cx="115" cy="110" r="24"/><circle cx="148" cy="92" r="18"/><circle cx="155" cy="132" r="21"/>
+        <circle cx="215" cy="152" r="14"/><circle cx="472" cy="116" r="19"/><circle cx="512" cy="144" r="15"/>
+      </g>
+      <path d="M0 155 Q120 120 235 162" fill="none" stroke="#6E4434" stroke-width="6" opacity="0.55"/>
+    </svg>`,
+    summer: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600">
+      <defs>
+        <linearGradient id="sky2" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#3B4F78"/><stop offset="42%" stop-color="#C96D59"/><stop offset="72%" stop-color="#F6A65B"/><stop offset="100%" stop-color="#FFE09C"/></linearGradient>
+        <linearGradient id="sea2" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#D97A4E"/><stop offset="55%" stop-color="#5B4C63"/><stop offset="100%" stop-color="#222536"/></linearGradient>
+      </defs>
+      <rect width="600" height="360" fill="url(#sky2)"/>
+      <circle cx="330" cy="285" r="74" fill="#FFF3CA" opacity="0.92"/>
+      <rect y="340" width="600" height="260" fill="url(#sea2)"/>
+      <g fill="#FFE2A3" opacity="0.55">
+        <rect x="275" y="352" width="110" height="5" rx="2"/><rect x="292" y="370" width="76" height="4" rx="2"/>
+        <rect x="256" y="392" width="142" height="5" rx="2"/><rect x="290" y="420" width="84" height="4" rx="2"/>
+        <rect x="270" y="452" width="120" height="5" rx="2"/>
+      </g>
+      <path d="M0 0 H600 V600 H0 Z M58 46 V554 H542 V46 Z" fill="#181619" fill-rule="evenodd" opacity="0.88"/>
+      <rect x="58" y="46" width="484" height="508" rx="18" fill="none" stroke="#453E45" stroke-width="10"/>
+      <line x1="0" y1="305" x2="600" y2="275" stroke="#1E1A22" stroke-width="3" opacity="0.65"/>
+    </svg>`,
+    autumn: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600">
+      <defs>
+        <linearGradient id="bg3" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#F2D7A4"/><stop offset="52%" stop-color="#D99B4E"/><stop offset="100%" stop-color="#8A562C"/></linearGradient>
+      </defs>
+      <rect width="600" height="600" fill="url(#bg3)"/>
+      <rect x="0" y="385" width="600" height="215" fill="#7D5436"/>
+      <path d="M0 435 L600 390 L600 600 L0 600 Z" fill="#C78A38" opacity="0.72"/>
+      <g fill="#F4C542" opacity="0.86">
+        <circle cx="110" cy="115" r="78"/><circle cx="235" cy="95" r="92"/><circle cx="385" cy="120" r="85"/><circle cx="515" cy="105" r="76"/>
+      </g>
+      <g fill="#E29E2B" opacity="0.72">
+        <circle cx="165" cy="160" r="56"/><circle cx="310" cy="155" r="64"/><circle cx="455" cy="168" r="58"/>
+      </g>
+      <rect x="135" y="185" width="22" height="235" fill="#5A3925"/>
+      <rect x="430" y="190" width="26" height="225" fill="#5A3925"/>
+      <!-- Vintage bicycle silhouette -->
+      <g stroke="#243B35" stroke-width="7" fill="none" stroke-linecap="round">
+        <circle cx="242" cy="438" r="46"/><circle cx="388" cy="438" r="46"/>
+        <path d="M242 438 L296 376 L362 376 L316 438 Z M296 376 L286 354 M362 376 L388 438 M352 356 L378 356"/>
+      </g>
+      <g fill="#F7D05A">
+        <ellipse cx="145" cy="495" rx="14" ry="7" transform="rotate(-18 145 495)"/>
+        <ellipse cx="305" cy="520" rx="16" ry="8" transform="rotate(14 305 520)"/>
+        <ellipse cx="470" cy="492" rx="15" ry="7" transform="rotate(-24 470 492)"/>
+        <ellipse cx="215" cy="548" rx="13" ry="6" transform="rotate(9 215 548)"/>
+      </g>
+    </svg>`,
+    night: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600">
+      <defs>
+        <linearGradient id="bg4" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#111624"/><stop offset="60%" stop-color="#1B2130"/><stop offset="100%" stop-color="#281E1A"/></linearGradient>
+        <radialGradient id="lamp4" cx="62%" cy="38%" r="52%"><stop offset="0%" stop-color="#FFD485" stop-opacity="0.92"/><stop offset="48%" stop-color="#E58D35" stop-opacity="0.34"/><stop offset="100%" stop-color="#E58D35" stop-opacity="0"/></radialGradient>
+      </defs>
+      <rect width="600" height="600" fill="url(#bg4)"/>
+      <g opacity="0.5">
+        <circle cx="102" cy="142" r="18" fill="#F2A65A"/><circle cx="165" cy="186" r="12" fill="#70B4D8"/>
+        <circle cx="230" cy="130" r="24" fill="#F6C87A"/><circle cx="90" cy="238" r="10" fill="#F2A65A"/>
+      </g>
+      <rect width="600" height="600" fill="url(#lamp4)"/>
+      <rect x="0" y="405" width="600" height="195" fill="#3B2920"/>
+      <rect x="0" y="405" width="600" height="8" fill="#523A2D"/>
+      <!-- Vintage desk lamp -->
+      <path d="M430 405 V255 Q430 220 385 220" fill="none" stroke="#C79750" stroke-width="10" stroke-linecap="round"/>
+      <path d="M325 250 L368 206 H422 L456 250 Z" fill="#2A5848"/>
+      <ellipse cx="430" cy="405" rx="46" ry="11" fill="#C79750"/>
+      <!-- Open notebook & mug -->
+      <polygon points="115,445 335,432 365,525 135,542" fill="#F5EADB"/>
+      <line x1="230" y1="439" x2="250" y2="533" stroke="#C9B7A2" stroke-width="3"/>
+      <rect x="438" y="440" width="64" height="66" rx="10" fill="#E9DEC9"/>
+      <path d="M502 454 c16 0 22 8 22 18 s-6 18-22 18" fill="none" stroke="#E9DEC9" stroke-width="8"/>
+      <path d="M458 424 q-8-18 4-32 M478 422 q-8-18 4-32" fill="none" stroke="#FFF4DC" stroke-width="3" opacity="0.55" stroke-linecap="round"/>
+    </svg>`,
+    winter: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600">
+      <defs>
+        <linearGradient id="bg5" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#1A2438"/><stop offset="56%" stop-color="#2D374F"/><stop offset="100%" stop-color="#4A4247"/></linearGradient>
+        <radialGradient id="win5" cx="50%" cy="54%" r="48%"><stop offset="0%" stop-color="#FFE4A3" stop-opacity="0.92"/><stop offset="55%" stop-color="#E8923E" stop-opacity="0.32"/><stop offset="100%" stop-color="#E8923E" stop-opacity="0"/></radialGradient>
+      </defs>
+      <rect width="600" height="600" fill="url(#bg5)"/>
+      <rect width="600" height="600" fill="url(#win5)"/>
+      <rect x="110" y="160" width="380" height="295" rx="14" fill="#322826"/>
+      <rect x="150" y="205" width="300" height="190" rx="10" fill="#FFCA75"/>
+      <line x1="300" y1="205" x2="300" y2="395" stroke="#4D362B" stroke-width="10"/>
+      <line x1="150" y1="300" x2="450" y2="300" stroke="#4D362B" stroke-width="10"/>
+      <path d="M0 445 Q180 425 320 448 T600 440 V600 H0 Z" fill="#EFEAE3"/>
+      <ellipse cx="300" cy="495" rx="195" ry="44" fill="#F8C678" opacity="0.45"/>
+      <g fill="#FFFFFF" opacity="0.88">
+        <circle cx="88" cy="96" r="5"/><circle cx="176" cy="74" r="4"/><circle cx="290" cy="112" r="6"/>
+        <circle cx="440" cy="86" r="5"/><circle cx="520" cy="145" r="4"/><circle cx="72" cy="245" r="4"/>
+        <circle cx="525" cy="290" r="6"/><circle cx="115" cy="370" r="5"/><circle cx="495" cy="390" r="4"/>
+        <circle cx="220" cy="495" r="4"/><circle cx="395" cy="520" r="5"/>
+      </g>
+    </svg>`
+  };
+  return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svgs[kind] || svgs.spring);
+}
+
+// ==================== DEFAULT STATE (SERIALIZABLE FOR EXPORT) ====================
+const DEFAULT_DATA = /*__YEAR_DATA_START__*/{
+  "theme": "warm-darkroom",
+  "owner": "巴旦木",
+  "year": "2026",
+  "keyword": "轻装上阵",
+  "coverTitle": "巴旦木的 2026 时光胶卷",
+  "coverSub": "这一年的 5 个定格瞬间，和一张还没打印出来的 2026 人生结算单，都装在这个小铁盒里。",
+  "heroTitle": "把 2026 冲洗成一卷胶片",
+  "heroLead": "左右滑动翻看今年的 5 帧高光，点任意一张拍立得能翻到背面看心里话；往下走，还能亲手打一张属于你的 2026 人生结算小票。",
+  "stampText": "辛苦了",
+  "receiptSummary": "今年也认真生活了，所有余额与勇气全部转入 2027。",
+  "photos": [
+    {
+      "id": "01A",
+      "month": "2026.03",
+      "title": "窗边那杯早春拿铁",
+      "stamp": "好状态重启",
+      "note": "三月第一个暖晴天，带了本空白本子坐了一整个上午。也是从那天起，决定少想多做，把拖了很久的事一件件推进。",
+      "art": "spring",
+      "img": ""
+    },
+    {
+      "id": "02A",
+      "month": "2026.06",
+      "title": "高铁窗外的橘子海",
+      "stamp": "年度最治愈",
+      "note": "傍晚六点半路过海边，落日把整节车厢都染成了橘子色。戴着耳机发呆了二十分钟，突然觉得这一年没白忙。",
+      "art": "summer",
+      "img": ""
+    },
+    {
+      "id": "03A",
+      "month": "2026.09",
+      "title": "踩满银杏叶的慢骑",
+      "stamp": "想再重来",
+      "note": "九月底的风刚好不冷不热，下班绕远路骑了五公里回家。原来不用专门请假去远方，家门口的秋天也很漂亮。",
+      "art": "autumn",
+      "img": ""
+    },
+    {
+      "id": "04A",
+      "month": "2026.11",
+      "title": "深夜台灯与新作品",
+      "stamp": "咬牙撑过",
+      "note": "窗外下着雨，台灯底下反复改了六版。凌晨一点终于跑通的那一下，真比喝三杯冰美式还提神。",
+      "art": "night",
+      "img": ""
+    },
+    {
+      "id": "05A",
+      "month": "2026.12",
+      "title": "冬夜街角的暖灯火",
+      "stamp": "圆满收尾",
+      "note": "十二月最后一场雪，路过街角面包店飘出黄油香。回头看一整年，跌跌撞撞但一直在往前走，2026 谢谢自己。",
+      "art": "winter",
+      "img": ""
+    }
+  ],
+  "receiptItems": [
+    { "k": "去过的新地方", "v": "4 座城市" },
+    { "k": "凌晨两点还没睡", "v": "37 次" },
+    { "k": "单曲循环最多", "v": "《晴天》" },
+    { "k": "今年最勇敢的小事", "v": "学会果断拒绝内耗" },
+    { "k": "最想感谢的一个人", "v": "一直没放弃的自己" }
+  ],
+  "fortunes": [
+    {
+      "rank": "2027 · 上上签",
+      "text": "少一点内耗，多去见想见的人，好消息正在路上。",
+      "sub": "幸运胶片色：琥珀暖金 · 宜出发、宜记录、宜对自己更好一点"
+    },
+    {
+      "rank": "2027 · 顺风签",
+      "text": "你认真打磨的每一件小事，都会在今年悄悄回流成大惊喜。",
+      "sub": "幸运胶片色：复古富士青 · 宜开工、宜分享、宜保持松弛感"
+    },
+    {
+      "rank": "2027 · 好运签",
+      "text": "不必事事求完美，先按下快门，今年会拍出最满意的一张。",
+      "sub": "幸运胶片色：奶油暖白 · 宜尝试新事物、宜早睡、宜轻装上阵"
+    },
+    {
+      "rank": "2027 · 丰收签",
+      "text": "钱包鼓起来，烦恼瘦下去，想要的答案会在春天前寄到。",
+      "sub": "幸运胶片色：落日橘粉 · 宜攒钱、宜旅行、宜与老友碰杯"
+    }
+  ]
+}/*__YEAR_DATA_END__*/;
+
+const STORAGE_KEY = "badanmu_year_in_review_2026_v1";
+let state = loadState();
+let soundEnabled = true;
+let audioCtx = null;
+let fortuneIdx = 0;
+let receiptPrinted = false;
+let activeTab = "basic";
+
+function loadState() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      return Object.assign(structuredClone(DEFAULT_DATA), parsed);
+    }
+  } catch (e) {}
+  return structuredClone(DEFAULT_DATA);
+}
+function saveState() {
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+}
+function getPhotoSrc(photo) {
+  return photo.img && photo.img.length > 20 ? photo.img : makeFilmArtDataUrl(photo.art || "spring");
+}
+
+// ==================== WEB AUDIO TACTILE SFX ENGINE ====================
+function ensureAudio() {
+  if (!soundEnabled) return null;
+  if (!audioCtx) {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (Ctx) audioCtx = new Ctx();
+  }
+  if (audioCtx && audioCtx.state === "suspended") audioCtx.resume();
+  return audioCtx;
+}
+function playTearSound() {
+  const ctx = ensureAudio();
+  if (!ctx) return;
+  const dur = 0.42;
+  const buf = ctx.createBuffer(1, ctx.sampleRate * dur, ctx.sampleRate);
+  const data = buf.getChannelData(0);
+  for (let i = 0; i < data.length; i++) {
+    const t = i / data.length;
+    const env = Math.sin(t * Math.PI) * (0.65 + 0.35 * Math.sin(i * 0.04));
+    data[i] = (Math.random() * 2 - 1) * env * 0.45;
+  }
+  const src = ctx.createBufferSource();
+  src.buffer = buf;
+  const bp = ctx.createBiquadFilter();
+  bp.type = "bandpass";
+  bp.frequency.setValueAtTime(1400, ctx.currentTime);
+  bp.frequency.linearRampToValueAtTime(2600, ctx.currentTime + dur);
+  bp.Q.value = 1.1;
+  const gain = ctx.createGain();
+  gain.gain.value = 0.65;
+  src.connect(bp).connect(gain).connect(ctx.destination);
+  src.start();
+}
+function playFlipSound() {
+  const ctx = ensureAudio();
+  if (!ctx) return;
+  const dur = 0.14;
+  const buf = ctx.createBuffer(1, ctx.sampleRate * dur, ctx.sampleRate);
+  const data = buf.getChannelData(0);
+  for (let i = 0; i < data.length; i++) {
+    const t = i / data.length;
+    data[i] = (Math.random() * 2 - 1) * Math.sin(t * Math.PI) * 0.22;
+  }
+  const src = ctx.createBufferSource();
+  src.buffer = buf;
+  const flt = ctx.createBiquadFilter();
+  flt.type = "highpass";
+  flt.frequency.value = 900;
+  src.connect(flt).connect(ctx.destination);
+  src.start();
+}
+function playPrinterSequence() {
+  const ctx = ensureAudio();
+  if (!ctx) return;
+  for (let k = 0; k < 14; k++) {
+    const t = ctx.currentTime + k * 0.085;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = "square";
+    osc.frequency.setValueAtTime(180 + (k % 3) * 45, t);
+    g.gain.setValueAtTime(0.035, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.045);
+    osc.connect(g).connect(ctx.destination);
+    osc.start(t);
+    osc.stop(t + 0.05);
+  }
+}
+function playStampSound() {
+  const ctx = ensureAudio();
+  if (!ctx) return;
+  const t = ctx.currentTime;
+  const osc = ctx.createOscillator();
+  const g = ctx.createGain();
+  osc.type = "triangle";
+  osc.frequency.setValueAtTime(150, t);
+  osc.frequency.exponentialRampToValueAtTime(48, t + 0.14);
+  g.gain.setValueAtTime(0.32, t);
+  g.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+  osc.connect(g).connect(ctx.destination);
+  osc.start(t);
+  osc.stop(t + 0.17);
+}
+function playChimeSound() {
+  const ctx = ensureAudio();
+  if (!ctx) return;
+  [523.25, 659.25, 783.99].forEach((freq, idx) => {
+    const t = ctx.currentTime + idx * 0.065;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(freq, t);
+    g.gain.setValueAtTime(0.11, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.38);
+    osc.connect(g).connect(ctx.destination);
+    osc.start(t);
+    osc.stop(t + 0.4);
+  });
+}
+
+// ==================== RENDER UI ====================
+function showToast(msg) {
+  const el = document.getElementById("toast");
+  el.textContent = msg;
+  el.classList.add("show");
+  clearTimeout(window.__toastTimer);
+  window.__toastTimer = setTimeout(() => el.classList.remove("show"), 2600);
+}
+
+function applyTheme(theme) {
+  state.theme = theme;
+  document.body.setAttribute("data-theme", theme);
+  document.querySelectorAll(".theme-dot").forEach((d) => {
+    d.classList.toggle("active", d.dataset.t === theme);
+  });
+  saveState();
+}
+
+function renderSprockets() {
+  const html = Array.from({ length: 34 }, () => '<span class="sprocket-hole"></span>').join("");
+  document.getElementById("sprocket-top").innerHTML = html;
+  document.getElementById("sprocket-bottom").innerHTML = html;
+}
+
+function renderAll() {
+  applyTheme(state.theme || "warm-darkroom");
+  document.title = `${state.owner}的 ${state.year} 时光胶卷 × 人生小票匣`;
+  document.getElementById("top-brand-text").textContent = `${state.year} 时光胶卷`;
+  document.getElementById("cover-title").textContent = state.coverTitle;
+  document.getElementById("cover-sub").textContent = state.coverSub;
+  document.getElementById("cover-keyword").textContent = `年度词：${state.keyword}`;
+  document.getElementById("cover-owner-tag").textContent = `DEVELOPED FOR: ${state.owner}`;
+  document.getElementById("hero-kicker").textContent = `ROLL #${state.year} · ${state.owner} · 已显影完成`;
+  document.getElementById("hero-title").textContent = state.heroTitle;
+  document.getElementById("hero-lead").textContent = state.heroLead;
+  document.getElementById("film-owner-strip").textContent = `ARCHIVE · ${state.owner} · ${state.year}`;
+
+  // Filmstrip Polaroids
+  const track = document.getElementById("filmstrip-track");
+  track.innerHTML = "";
+  state.photos.forEach((p, idx) => {
+    const slot = document.createElement("div");
+    slot.className = "polaroid-slot";
+    const src = getPhotoSrc(p);
+    slot.innerHTML = `
+      <div class="polaroid-card" data-idx="${idx}" tabindex="0" role="button" aria-label="翻转查看第 ${idx + 1} 张照片背面">
+        <div class="polaroid-face polaroid-front">
+          <div class="polaroid-photo-wrap developing">
+            <img src="${src}" alt="${escapeHtml(p.title)}" />
+            <span class="photo-date-stamp">${escapeHtml(p.month)}</span>
+          </div>
+          <div class="polaroid-caption-row">
+            <div>
+              <div class="polaroid-title">${escapeHtml(p.title)}</div>
+              <div class="polaroid-month">FRAME ${escapeHtml(p.id || `0${idx + 1}A`)} · ${escapeHtml(p.stamp)}</div>
+            </div>
+            <span class="flip-hint-chip">↻ 翻面</span>
+          </div>
+        </div>
+        <div class="polaroid-face polaroid-back">
+          <div class="back-top">
+            <span class="back-frame-id">${escapeHtml(p.month)} · #${escapeHtml(p.id || `0${idx + 1}A`)}</span>
+            <span class="back-stamp">${escapeHtml(p.stamp)}</span>
+          </div>
+          <div class="back-note">“${escapeHtml(p.note)}”</div>
+          <div class="back-footer">
+            <span>${escapeHtml(p.title)}</span>
+            <span>↻ 翻回正面</span>
+          </div>
+        </div>
+      </div>
+    `;
+    const card = slot.querySelector(".polaroid-card");
+    const photoWrap = slot.querySelector(".polaroid-photo-wrap");
+    setTimeout(() => photoWrap.classList.remove("developing"), 240 + idx * 180);
+    const toggleFlip = () => {
+      playFlipSound();
+      card.classList.toggle("flipped");
+    };
+    card.addEventListener("click", toggleFlip);
+    card.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleFlip(); } });
+    track.appendChild(slot);
+  });
+
+  // Receipt Content
+  document.getElementById("rc-owner").textContent = `客户：${state.owner}`;
+  document.getElementById("rc-date").textContent = `NO.${state.year}-1231`;
+  document.getElementById("rc-keyword").textContent = state.keyword;
+  document.getElementById("rc-summary").textContent = state.receiptSummary;
+  document.getElementById("rc-stamp-text").textContent = state.stampText || "辛苦了";
+  document.getElementById("rc-code-text").textContent = `${state.year}-12-31-MEMORY-ARCHIVED`;
+  const rcList = document.getElementById("rc-items");
+  rcList.innerHTML = state.receiptItems.map((it) => `
+    <li class="rc-item">
+      <span class="rc-item-k">${escapeHtml(it.k)}</span>
+      <span class="rc-item-dots"></span>
+      <span class="rc-item-v">${escapeHtml(it.v)}</span>
+    </li>
+  `).join("");
+
+  // Fortune
+  renderFortune();
+}
+
+function renderFortune(animate = false) {
+  const list = state.fortunes && state.fortunes.length ? state.fortunes : DEFAULT_DATA.fortunes;
+  const f = list[fortuneIdx % list.length];
+  const ticket = document.getElementById("fortune-ticket");
+  document.getElementById("fortune-rank").textContent = f.rank;
+  document.getElementById("fortune-no").textContent = `CAPSULE #0${(fortuneIdx % list.length) + 1}`;
+  document.getElementById("fortune-text").textContent = f.text;
+  document.getElementById("fortune-sub").textContent = f.sub;
+  if (animate) {
+    ticket.classList.remove("pop");
+    void ticket.offsetWidth;
+    ticket.classList.add("pop");
+  }
+}
+
+function escapeHtml(str) {
+  return String(str || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+// ==================== ACT 1: TEAR-TO-OPEN INTERACTION ====================
+function openFilmBox() {
+  const track = document.getElementById("seal-track");
+  const cover = document.getElementById("stage-cover");
+  const main = document.getElementById("main-app");
+  if (cover.classList.contains("opened")) return;
+  playTearSound();
+  track.classList.add("torn");
+  setTimeout(() => {
+    cover.classList.add("opened");
+    main.classList.add("visible");
+  }, 340);
+}
+
+(function initSealTear() {
+  const track = document.getElementById("seal-track");
+  const fill = document.getElementById("seal-progress-fill");
+  const tab = document.getElementById("seal-tab");
+  let dragging = false;
+  let startX = 0;
+  let progress = 0;
+
+  function setProgress(pct) {
+    progress = Math.max(0, Math.min(100, pct));
+    fill.style.width = `${progress}%`;
+    tab.style.left = `calc(${progress * 0.85}% + 10px)`;
+  }
+
+  track.addEventListener("pointerdown", (e) => {
+    dragging = true;
+    startX = e.clientX;
+    track.classList.add("tearing");
+    track.setPointerCapture(e.pointerId);
+    ensureAudio();
+  });
+  track.addEventListener("pointermove", (e) => {
+    if (!dragging) return;
+    const rect = track.getBoundingClientRect();
+    const dx = Math.max(0, e.clientX - startX);
+    const pct = (dx / (rect.width * 0.68)) * 100;
+    setProgress(pct);
+    if (pct >= 72) {
+      dragging = false;
+      openFilmBox();
+    }
+  });
+  track.addEventListener("pointerup", () => {
+    if (!dragging) return;
+    dragging = false;
+    track.classList.remove("tearing");
+    if (progress < 12) {
+      // Single click / tap also opens effortlessly
+      setProgress(100);
+      openFilmBox();
+    } else if (progress < 72) {
+      setProgress(0);
+    }
+  });
+  track.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openFilmBox(); }
+  });
+  document.getElementById("btn-quick-open").addEventListener("click", openFilmBox);
+})();
+
+// ==================== ACT 3: THERMAL RECEIPT PRINT ANIMATION ====================
+function triggerReceiptPrint() {
+  const paper = document.getElementById("receipt-paper");
+  const btnText = document.getElementById("print-btn-text");
+  paper.classList.remove("printed", "stamped");
+  void paper.offsetWidth;
+  playPrinterSequence();
+  btnText.textContent = "正在出纸中…";
+  setTimeout(() => {
+    paper.classList.add("printed");
+  }, 60);
+  setTimeout(() => {
+    paper.classList.add("stamped");
+    playStampSound();
+    btnText.textContent = "已打印 · 点此可重打";
+    receiptPrinted = true;
+  }, 1480);
+}
+
+// ==================== CANVAS EXPORTS (3:4 RECEIPT PNG & ARCHIVAL POSTER PNG) ====================
+function wrapCanvasText(ctx, text, x, y, maxWidth, lineHeight) {
+  const chars = Array.from(String(text || ""));
+  let line = "";
+  let cy = y;
+  for (let i = 0; i < chars.length; i++) {
+    const test = line + chars[i];
+    if (ctx.measureText(test).width > maxWidth && line) {
+      ctx.fillText(line, x, cy);
+      line = chars[i];
+      cy += lineHeight;
+    } else {
+      line = test;
+    }
+  }
+  if (line) ctx.fillText(line, x, cy);
+  return cy + lineHeight;
+}
+
+function downloadCanvas(canvas, filename) {
+  const a = document.createElement("a");
+  a.href = canvas.toDataURL("image/png");
+  a.download = filename;
+  a.click();
+}
+
+function exportReceiptPng() {
+  const W = 1080, H = 1440;
+  const c = document.createElement("canvas");
+  c.width = W; c.height = H;
+  const ctx = c.getContext("2d");
+
+  // Warm tabletop backdrop
+  const bg = ctx.createLinearGradient(0, 0, 0, H);
+  if (state.theme === "cream-journal") {
+    bg.addColorStop(0, "#E9DFCF"); bg.addColorStop(1, "#D9CBB5");
+  } else if (state.theme === "fuji-teal") {
+    bg.addColorStop(0, "#152626"); bg.addColorStop(1, "#0D1717");
+  } else {
+    bg.addColorStop(0, "#241B16"); bg.addColorStop(1, "#140F0C");
+  }
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, W, H);
+
+  // Paper card with serrated bottom
+  const px = 140, py = 110, pw = 800, ph = 1190;
+  ctx.save();
+  ctx.shadowColor = "rgba(0,0,0,0.36)";
+  ctx.shadowBlur = 46;
+  ctx.shadowOffsetY = 24;
+  ctx.fillStyle = "#FAF4E8";
+  ctx.beginPath();
+  ctx.moveTo(px, py);
+  ctx.lineTo(px + pw, py);
+  ctx.lineTo(px + pw, py + ph - 18);
+  const teeth = 25;
+  const tw = pw / teeth;
+  for (let i = teeth - 1; i >= 0; i--) {
+    ctx.lineTo(px + i * tw + tw / 2, py + ph);
+    ctx.lineTo(px + i * tw, py + ph - 18);
+  }
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+
+  // Header
+  ctx.textAlign = "center";
+  ctx.fillStyle = "#7D6D5E";
+  ctx.font = "600 24px Menlo, monospace";
+  ctx.fillText(`TIME ARCHIVE · ${state.year}`, W / 2, py + 84);
+
+  ctx.fillStyle = "#231C18";
+  ctx.font = "700 54px 'Songti SC', Georgia, serif";
+  ctx.fillText(`${state.year} 人生结算单`, W / 2, py + 158);
+
+  ctx.font = "500 24px Menlo, monospace";
+  ctx.fillStyle = "#6F5F52";
+  ctx.textAlign = "left";
+  ctx.fillText(`客户：${state.owner}`, px + 60, py + 220);
+  ctx.textAlign = "right";
+  ctx.fillText(`NO.${state.year}-1231`, px + pw - 60, py + 220);
+
+  // Dashed divider helper
+  const drawDash = (y) => {
+    ctx.save();
+    ctx.strokeStyle = "rgba(35,28,24,0.28)";
+    ctx.lineWidth = 2.5;
+    ctx.setLineDash([10, 8]);
+    ctx.beginPath();
+    ctx.moveTo(px + 60, y);
+    ctx.lineTo(px + pw - 60, y);
+    ctx.stroke();
+    ctx.restore();
+  };
+  drawDash(py + 254);
+
+  // Line items
+  let y = py + 324;
+  state.receiptItems.slice(0, 6).forEach((it) => {
+    ctx.textAlign = "left";
+    ctx.fillStyle = "#52453C";
+    ctx.font = "500 30px 'PingFang SC', sans-serif";
+    ctx.fillText(it.k, px + 60, y);
+
+    ctx.textAlign = "right";
+    ctx.fillStyle = "#1E1814";
+    ctx.font = "700 30px 'PingFang SC', sans-serif";
+    ctx.fillText(it.v, px + pw - 60, y);
+    y += 74;
+  });
+
+  drawDash(y - 16);
+  y += 50;
+
+  ctx.textAlign = "left";
+  ctx.fillStyle = "#231C18";
+  ctx.font = "700 30px 'PingFang SC', sans-serif";
+  ctx.fillText("年度关键词", px + 60, y);
+  ctx.textAlign = "right";
+  ctx.fillText(state.keyword, px + pw - 60, y);
+  y += 56;
+
+  ctx.textAlign = "left";
+  ctx.fillText("结算状态", px + 60, y);
+  ctx.textAlign = "right";
+  ctx.fillText(`${state.year} 已全额结清`, px + pw - 60, y);
+  y += 66;
+
+  ctx.textAlign = "left";
+  ctx.fillStyle = "#3E3229";
+  ctx.font = "500 28px 'Songti SC', Georgia, serif";
+  y = wrapCanvasText(ctx, state.receiptSummary, px + 60, y, pw - 290, 44);
+
+  drawDash(py + ph - 210);
+
+  // Barcode
+  const bx = px + 90, by = py + ph - 166, bw = pw - 180, bh = 74;
+  ctx.fillStyle = "#241D19";
+  for (let cx = bx; cx < bx + bw; cx += 10) {
+    const w = ((cx * 17) % 5) + 2;
+    ctx.fillRect(cx, by, w, bh);
+  }
+  ctx.textAlign = "center";
+  ctx.fillStyle = "#7D6D5E";
+  ctx.font = "500 20px Menlo, monospace";
+  ctx.fillText(`${state.year}-12-31-MEMORY-ARCHIVED`, W / 2, py + ph - 58);
+
+  // Red circular rubber stamp
+  ctx.save();
+  ctx.translate(px + pw - 148, py + ph - 295);
+  ctx.rotate(-0.24);
+  ctx.strokeStyle = "#C84332";
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.arc(0, 0, 82, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.setLineDash([6, 5]);
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(0, 0, 70, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillStyle = "#C84332";
+  ctx.textAlign = "center";
+  ctx.font = "800 28px 'Songti SC', serif";
+  ctx.fillText(state.year, 0, -6);
+  ctx.fillText(state.stampText || "辛苦了", 0, 32);
+  ctx.restore();
+
+  downloadCanvas(c, `${state.year}-人生小票-${state.owner}.png`);
+  showToast("已保存 3:4 高清人生小票 PNG！");
+}
+
+function loadImgPromise(src) {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => resolve(null);
+    img.src = src;
+  });
+}
+
+async function exportPosterPng() {
+  const W = 1200, H = 1600;
+  const c = document.createElement("canvas");
+  c.width = W; c.height = H;
+  const ctx = c.getContext("2d");
+
+  ctx.fillStyle = state.theme === "cream-journal" ? "#EFE7DA" : (state.theme === "fuji-teal" ? "#132222" : "#1B1512");
+  ctx.fillRect(0, 0, W, H);
+  const inkMain = state.theme === "cream-journal" ? "#2A211B" : "#F6EFE4";
+  const accent = state.theme === "fuji-teal" ? "#52B3A0" : (state.theme === "cream-journal" ? "#C0562B" : "#E8963A");
+
+  ctx.textAlign = "center";
+  ctx.fillStyle = accent;
+  ctx.font = "600 24px Menlo, monospace";
+  ctx.fillText(`MEMORY ARCHIVE · ${state.year} · ${state.owner}`, W / 2, 92);
+
+  ctx.fillStyle = inkMain;
+  ctx.font = "700 58px 'Songti SC', Georgia, serif";
+  ctx.fillText(state.heroTitle, W / 2, 168);
+
+  // Draw 3 featured polaroids
+  const featured = state.photos.slice(0, 3);
+  const imgs = await Promise.all(featured.map((p) => loadImgPromise(getPhotoSrc(p))));
+  const cardW = 326, cardH = 420, gap = 36;
+  const startX = (W - (cardW * 3 + gap * 2)) / 2;
+  featured.forEach((p, i) => {
+    const cx = startX + i * (cardW + gap);
+    const cy = 240;
+    ctx.save();
+    ctx.translate(cx + cardW / 2, cy + cardH / 2);
+    ctx.rotate((i - 1) * 0.035);
+    ctx.shadowColor = "rgba(0,0,0,0.34)";
+    ctx.shadowBlur = 28;
+    ctx.fillStyle = "#F8F2E8";
+    ctx.fillRect(-cardW / 2, -cardH / 2, cardW, cardH);
+    ctx.shadowBlur = 0;
+    if (imgs[i]) {
+      ctx.drawImage(imgs[i], -cardW / 2 + 16, -cardH / 2 + 16, cardW - 32, cardW - 32);
+    }
+    ctx.fillStyle = "#261F1B";
+    ctx.textAlign = "left";
+    ctx.font = "700 24px 'Songti SC', serif";
+    ctx.fillText(p.title, -cardW / 2 + 20, cardH / 2 - 58);
+    ctx.fillStyle = "#766659";
+    ctx.font = "500 18px Menlo, monospace";
+    ctx.fillText(`${p.month} · ${p.stamp}`, -cardW / 2 + 20, cardH / 2 - 24);
+    ctx.restore();
+  });
+
+  // Mini receipt highlights + 2027 fortune card
+  const boxX = 96, boxY = 735, boxW = W - 192, boxH = 740;
+  ctx.fillStyle = "#FAF4E8";
+  ctx.fillRect(boxX, boxY, boxW, boxH);
+  ctx.strokeStyle = accent;
+  ctx.lineWidth = 3;
+  ctx.strokeRect(boxX + 14, boxY + 14, boxW - 28, boxH - 28);
+
+  ctx.textAlign = "left";
+  ctx.fillStyle = "#261F1B";
+  ctx.font = "700 34px 'Songti SC', serif";
+  ctx.fillText(`${state.year} 年度关键词：${state.keyword}`, boxX + 56, boxY + 92);
+
+  let ry = boxY + 166;
+  state.receiptItems.slice(0, 4).forEach((it) => {
+    ctx.fillStyle = "#5F5044";
+    ctx.font = "500 28px 'PingFang SC', sans-serif";
+    ctx.textAlign = "left";
+    ctx.fillText(it.k, boxX + 56, ry);
+    ctx.fillStyle = "#1E1814";
+    ctx.font = "700 28px 'PingFang SC', sans-serif";
+    ctx.textAlign = "right";
+    ctx.fillText(it.v, boxX + boxW - 56, ry);
+    ry += 64;
+  });
+
+  const list = state.fortunes && state.fortunes.length ? state.fortunes : DEFAULT_DATA.fortunes;
+  const f = list[fortuneIdx % list.length];
+  ctx.textAlign = "left";
+  ctx.fillStyle = "#C84332";
+  ctx.font = "700 26px 'PingFang SC', sans-serif";
+  ctx.fillText(`【${f.rank}】`, boxX + 56, boxY + 480);
+
+  ctx.fillStyle = "#231C18";
+  ctx.font = "700 34px 'Songti SC', serif";
+  wrapCanvasText(ctx, f.text, boxX + 56, boxY + 542, boxW - 112, 52);
+
+  ctx.fillStyle = "#7D6C5E";
+  ctx.font = "500 22px 'PingFang SC', sans-serif";
+  ctx.fillText(f.sub, boxX + 56, boxY + 676);
+
+  downloadCanvas(c, `${state.year}-年度记忆纪念长图-${state.owner}.png`);
+  showToast("已保存年度纪念长图 PNG！");
+}
+
+// ==================== ONE-CLICK STANDALONE HTML EXPORT ====================
+function exportStandaloneHtml() {
+  const cloneDoc = document.documentElement.cloneNode(true);
+  // Reset transient UI states so recipient sees unopened film box!
+  const cover = cloneDoc.querySelector("#stage-cover");
+  if (cover) cover.classList.remove("opened");
+  const seal = cloneDoc.querySelector("#seal-track");
+  if (seal) seal.classList.remove("torn", "tearing");
+  const main = cloneDoc.querySelector("#main-app");
+  if (main) main.classList.remove("visible");
+  const drawer = cloneDoc.querySelector("#editor-drawer");
+  if (drawer) drawer.classList.remove("open");
+  const backdrop = cloneDoc.querySelector("#drawer-backdrop");
+  if (backdrop) backdrop.classList.remove("open");
+
+  let html = "<!DOCTYPE html>\n" + cloneDoc.outerHTML;
+  const safeJson = JSON.stringify(state, null, 2).replace(/<\/script>/gi, "<\\/script>");
+  html = html.replace(
+    /\/\*__YEAR_DATA_START__\*\/[\s\S]*?\/\*__YEAR_DATA_END__\*\//,
+    `/*__YEAR_DATA_START__*/${safeJson}/*__YEAR_DATA_END__*/`
+  );
+  const blob = new Blob([html], { type: "text/html;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `${state.year}-时光胶卷-${state.owner}.html`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
+  showToast("已导出专属独立网页 .html，发给朋友点开就能撕封条！");
+}
+
+// ==================== ZERO-CODE EDITOR DRAWER ====================
+function compressImageFile(file, maxSize = 900) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const size = Math.min(img.width, img.height);
+        const sx = (img.width - size) / 2;
+        const sy = (img.height - size) / 2;
+        const out = Math.min(maxSize, size);
+        const c = document.createElement("canvas");
+        c.width = out; c.height = out;
+        c.getContext("2d").drawImage(img, sx, sy, size, size, 0, 0, out, out);
+        resolve(c.toDataURL("image/jpeg", 0.84));
+      };
+      img.onerror = reject;
+      img.src = reader.result;
+    };
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+}
+
+function renderEditorBody() {
+  const body = document.getElementById("drawer-body");
+  if (activeTab === "basic") {
+    body.innerHTML = `
+      <div class="field-group"><label>你的名字 / 昵称</label><input class="field-input" id="ed-owner" value="${escapeHtml(state.owner)}" /></div>
+      <div class="field-group"><label>2026 年度关键词（2–6 字）</label><input class="field-input" id="ed-keyword" value="${escapeHtml(state.keyword)}" /></div>
+      <div class="field-group"><label>封条页大标题</label><input class="field-input" id="ed-cover-title" value="${escapeHtml(state.coverTitle)}" /></div>
+      <div class="field-group"><label>封条页副标题</label><textarea class="field-textarea" id="ed-cover-sub">${escapeHtml(state.coverSub)}</textarea></div>
+      <div class="field-group"><label>内页主标题</label><input class="field-input" id="ed-hero-title" value="${escapeHtml(state.heroTitle)}" /></div>
+      <div class="field-group"><label>小票红章文字（2–4 字）</label><input class="field-input" id="ed-stamp" value="${escapeHtml(state.stampText)}" /></div>
+    `;
+    const bind = (id, key) => {
+      document.getElementById(id).addEventListener("input", (e) => {
+        state[key] = e.target.value;
+        saveState();
+        renderAll();
+      });
+    };
+    bind("ed-owner", "owner");
+    bind("ed-keyword", "keyword");
+    bind("ed-cover-title", "coverTitle");
+    bind("ed-cover-sub", "coverSub");
+    bind("ed-hero-title", "heroTitle");
+    bind("ed-stamp", "stampText");
+  } else if (activeTab === "photos") {
+    body.innerHTML = state.photos.map((p, i) => `
+      <div class="edit-card">
+        <div class="edit-card-head">
+          <span>第 ${i + 1} 帧拍立得（${escapeHtml(p.id)}）</span>
+          <label class="upload-btn-label">📷 换本地照片
+            <input type="file" accept="image/*" data-pidx="${i}" style="display:none;" />
+          </label>
+        </div>
+        <div class="row-2">
+          <input class="field-input" data-field="month" data-idx="${i}" value="${escapeHtml(p.month)}" placeholder="月份 如 2026.06" />
+          <input class="field-input" data-field="stamp" data-idx="${i}" value="${escapeHtml(p.stamp)}" placeholder="背面印章" />
+        </div>
+        <div class="field-group" style="margin-bottom:8px;">
+          <input class="field-input" data-field="title" data-idx="${i}" value="${escapeHtml(p.title)}" placeholder="照片标题" />
+        </div>
+        <textarea class="field-textarea" data-field="note" data-idx="${i}" placeholder="背面手写回忆...">${escapeHtml(p.note)}</textarea>
+      </div>
+    `).join("");
+
+    body.querySelectorAll("[data-field]").forEach((el) => {
+      el.addEventListener("input", () => {
+        state.photos[Number(el.dataset.idx)][el.dataset.field] = el.value;
+        saveState();
+        renderAll();
+      });
+    });
+    body.querySelectorAll('input[type="file"]').forEach((inp) => {
+      inp.addEventListener("change", async (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        try {
+          const dataUrl = await compressImageFile(file);
+          state.photos[Number(inp.dataset.pidx)].img = dataUrl;
+          saveState();
+          renderAll();
+          showToast(`第 ${Number(inp.dataset.pidx) + 1} 帧照片已替换！`);
+        } catch (err) {
+          showToast("图片读取失败，请换一张常见格式图片试试");
+        }
+      });
+    });
+  } else {
+    body.innerHTML = `
+      <div class="field-group"><label>小票结算明细（可逐项修改）</label></div>
+      ${state.receiptItems.map((it, i) => `
+        <div class="row-2">
+          <input class="field-input" data-rc="k" data-idx="${i}" value="${escapeHtml(it.k)}" placeholder="项目名称" />
+          <input class="field-input" data-rc="v" data-idx="${i}" value="${escapeHtml(it.v)}" placeholder="数值/结果" />
+        </div>
+      `).join("")}
+      <div class="field-group" style="margin-top:14px;">
+        <label>小票底部结算语</label>
+        <textarea class="field-textarea" id="ed-rc-summary">${escapeHtml(state.receiptSummary)}</textarea>
+      </div>
+      <div class="field-group">
+        <label>当前 2027 签文（可直接改成写给朋友的专属祝愿）</label>
+        <textarea class="field-textarea" id="ed-fortune-text">${escapeHtml(state.fortunes[fortuneIdx % state.fortunes.length].text)}</textarea>
+      </div>
+    `;
+    body.querySelectorAll("[data-rc]").forEach((el) => {
+      el.addEventListener("input", () => {
+        state.receiptItems[Number(el.dataset.idx)][el.dataset.rc] = el.value;
+        saveState();
+        renderAll();
+      });
+    });
+    document.getElementById("ed-rc-summary").addEventListener("input", (e) => {
+      state.receiptSummary = e.target.value; saveState(); renderAll();
+    });
+    document.getElementById("ed-fortune-text").addEventListener("input", (e) => {
+      state.fortunes[fortuneIdx % state.fortunes.length].text = e.target.value;
+      saveState();
+      renderFortune();
+    });
+  }
+}
+
+function setDrawerOpen(open) {
+  document.getElementById("editor-drawer").classList.toggle("open", open);
+  document.getElementById("drawer-backdrop").classList.toggle("open", open);
+  if (open) renderEditorBody();
+}
+
+// ==================== WIRE EVENTS ====================
+document.querySelectorAll(".theme-dot").forEach((btn) => {
+  btn.addEventListener("click", () => applyTheme(btn.dataset.t));
+});
+document.getElementById("btn-sound").addEventListener("click", (e) => {
+  soundEnabled = !soundEnabled;
+  e.currentTarget.textContent = soundEnabled ? "🔊 音效开" : "🔇 音效关";
+});
+document.getElementById("btn-open-editor").addEventListener("click", () => setDrawerOpen(true));
+document.getElementById("btn-close-editor").addEventListener("click", () => setDrawerOpen(false));
+document.getElementById("drawer-backdrop").addEventListener("click", () => setDrawerOpen(false));
+document.querySelectorAll(".drawer-tab").forEach((tab) => {
+  tab.addEventListener("click", () => {
+    activeTab = tab.dataset.tab;
+    document.querySelectorAll(".drawer-tab").forEach((t) => t.classList.toggle("active", t === tab));
+    renderEditorBody();
+  });
+});
+
+document.getElementById("btn-film-prev").addEventListener("click", () => {
+  document.getElementById("filmstrip-track").scrollBy({ left: -320, behavior: "smooth" });
+});
+document.getElementById("btn-film-next").addEventListener("click", () => {
+  document.getElementById("filmstrip-track").scrollBy({ left: 320, behavior: "smooth" });
+});
+
+document.getElementById("btn-print-receipt").addEventListener("click", triggerReceiptPrint);
+document.getElementById("btn-reprint").addEventListener("click", triggerReceiptPrint);
+document.getElementById("btn-save-receipt-png").addEventListener("click", exportReceiptPng);
+document.getElementById("btn-save-poster-png").addEventListener("click", exportPosterPng);
+document.getElementById("btn-export-html").addEventListener("click", exportStandaloneHtml);
+document.getElementById("btn-drawer-export-html").addEventListener("click", exportStandaloneHtml);
+document.getElementById("btn-draw-fortune").addEventListener("click", () => {
+  fortuneIdx = (fortuneIdx + 1) % state.fortunes.length;
+  playChimeSound();
+  renderFortune(true);
+});
+document.getElementById("btn-reset-default").addEventListener("click", () => {
+  localStorage.removeItem(STORAGE_KEY);
+  state = structuredClone(DEFAULT_DATA);
+  renderAll();
+  renderEditorBody();
+  showToast("已恢复默认 2026 示例内容");
+});
+
+// Auto-print receipt once when scrolled into view
+const receiptObs = new IntersectionObserver((entries) => {
+  entries.forEach((en) => {
+    if (en.isIntersecting && !receiptPrinted && document.getElementById("stage-cover").classList.contains("opened")) {
+      triggerReceiptPrint();
+    }
+  });
+}, { threshold: 0.45 });
+receiptObs.observe(document.getElementById("sec-receipt"));
+
+renderSprockets();
+renderAll();
+</script>
+</body>
+</html>

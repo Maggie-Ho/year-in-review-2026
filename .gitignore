@@ -1,0 +1,20 @@
+# OS / editor artifacts
+.DS_Store
+Thumbs.db
+
+# Node / Python caches
+node_modules/
+__pycache__/
+*.pyc
+
+# Generated videos, ProRes overlays & local audio caches
+output/
+*.mp4
+*.mov
+*.wav
+*.mp3
+
+# Internal design scratch sheets
+assets/preview_*.png
+assets/storyboard_*.png
+assets/demo_photos_preview.png

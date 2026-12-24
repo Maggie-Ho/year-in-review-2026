@@ -1,0 +1,1946 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<title>2026 Analog Film Year-in-Review Renderer V2.2</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { background: transparent; overflow: hidden; width: 100%; height: 100%; }
+  canvas { display: block; }
+</style>
+</head>
+<body>
+<canvas id="stage"></canvas>
+<script>
+// Deterministic 30fps 5-Act Analog Film Renderer (V2.2)
+// - Dynamic multi-photo timeline supporting 5..50 photos (every photo appears on the wall!)
+// - Pre-baked glowing sprocket sprite for ~3x faster rendering
+// - True Alpha Transparent Overlay mode (alphaOverlay: true) for Jianying 12-month ProRes 4444 templates
+
+const canvas = document.getElementById('stage');
+let ctx = null;
+
+let W = 1080, H = 1920, FPS = 30;
+let CFG = null;
+let T = null;           // Dynamic act timings
+let PHOTOS = [];        // { img, gradedCanvas, softBlurCanvas, ambientBlurCanvas, date, caption }
+let WOOD_BG = null;
+let GRAIN_TILES = [];
+let ALPHA_GRAIN_TILES = [];
+let SPROCKET_SPRITE = null;
+
+const FONT_SERIF = '"Songti SC", "STSong", "Noto Serif SC", Georgia, serif';
+const FONT_HAND  = '"Kaiti SC", "STKaiti", "BiauKai", "Songti SC", cursive, serif';
+const FONT_SANS  = '"PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif';
+const FONT_MONO  = '"SF Mono", Menlo, Monaco, Consolas, monospace';
+
+const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const invLerp = (a, b, v) => clamp((v - a) / (b - a));
+const easeOutCubic = (t) => 1 - Math.pow(1 - clamp(t), 3);
+const easeInCubic = (t) => Math.pow(clamp(t), 3);
+const easeInOutCubic = (t) => {
+  t = clamp(t);
+  return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+};
+const easeOutQuart = (t) => 1 - Math.pow(1 - clamp(t), 4);
+
+function seededRand(seed) {
+  let s = seed >>> 0;
+  return () => {
+    s = (s * 1664525 + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
+}
+
+function roundRectPath(g, x, y, w, h, r) {
+  g.beginPath();
+  g.moveTo(x + r, y);
+  g.arcTo(x + w, y, x + w, y + h, r);
+  g.arcTo(x + w, y + h, x, y + h, r);
+  g.arcTo(x, y + h, x, y, r);
+  g.arcTo(x, y, x + w, y, r);
+  g.closePath();
+}
+
+// ---------- Pixel-Level Analog Film Color Grading ----------
+function gradePhotoToCanvas(img, preset, dateStr, size = 760) {
+  const c = document.createElement('canvas');
+  c.width = size; c.height = size;
+  const g = c.getContext('2d');
+  const sw = img.naturalWidth || img.width;
+  const sh = img.naturalHeight || img.height;
+  const side = Math.min(sw, sh);
+  const sx = (sw - side) / 2;
+  const sy = (sh - side) * 0.42;
+  g.drawImage(img, sx, sy, side, side, 0, 0, size, size);
+
+  const imgData = g.getImageData(0, 0, size, size);
+  const d = imgData.data;
+  const rand = seededRand(size + (dateStr ? dateStr.charCodeAt(dateStr.length - 1) : 7));
+
+  for (let i = 0; i < d.length; i += 4) {
+    let r = d[i], gr = d[i + 1], b = d[i + 2];
+    const luma = 0.299 * r + 0.587 * gr + 0.114 * b;
+    if (preset === 'cinestill800t') {
+      r = r * 0.96 + (luma > 165 ? (luma - 165) * 0.35 : 0) + 6;
+      gr = gr * 0.98 + 8;
+      b = b * 1.07 + (luma < 110 ? (110 - luma) * 0.18 : 0) + 10;
+    } else if (preset === 'fuji') {
+      r = r * 0.97 + 10;
+      gr = gr * 1.05 + 10;
+      b = b * 1.02 + 12;
+    } else if (preset === 'hp5') {
+      let bw = ((luma / 255 - 0.5) * 1.24 + 0.5) * 255;
+      bw = 14 + bw * 0.93;
+      r = bw + 3; gr = bw + 1; b = bw - 2;
+    } else {
+      const sat = 0.92;
+      r = luma + (r - luma) * sat;
+      gr = luma + (gr - luma) * sat;
+      b = luma + (b - luma) * sat;
+      r = 16 + r * 0.94 + (luma > 130 ? (luma - 130) * 0.12 : 0);
+      gr = 14 + gr * 0.92 + (luma > 140 ? (luma - 140) * 0.06 : 0);
+      b = 18 + b * 0.86 + (luma < 90 ? (90 - luma) * 0.08 : 0);
+    }
+    const grainAmt = preset === 'hp5' ? 18 : 11;
+    const gn = (rand() - 0.5) * grainAmt * (1.15 - Math.abs(luma / 255 - 0.45));
+    d[i] = clamp(r + gn, 0, 255);
+    d[i + 1] = clamp(gr + gn * 0.95, 0, 255);
+    d[i + 2] = clamp(b + gn * 1.05, 0, 255);
+  }
+  g.putImageData(imgData, 0, 0);
+
+  if (preset !== 'hp5') {
+    g.save();
+    g.globalCompositeOperation = 'screen';
+    const leak = g.createRadialGradient(size * 0.06, size * 0.25, 0, size * 0.06, size * 0.25, size * 0.48);
+    leak.addColorStop(0, preset === 'cinestill800t' ? 'rgba(255,95,45,0.22)' : 'rgba(255,150,65,0.13)');
+    leak.addColorStop(1, 'rgba(255,120,40,0)');
+    g.fillStyle = leak;
+    g.fillRect(0, 0, size, size);
+    g.restore();
+  }
+
+  const vig = g.createRadialGradient(size / 2, size / 2, size * 0.34, size / 2, size / 2, size * 0.74);
+  vig.addColorStop(0, 'rgba(0,0,0,0)');
+  vig.addColorStop(1, 'rgba(14,9,6,0.38)');
+  g.fillStyle = vig;
+  g.fillRect(0, 0, size, size);
+
+  if (dateStr) {
+    drawQuartzDate(g, dateStr, size * 0.945, size * 0.948, Math.round(size * 0.044));
+  }
+  return c;
+}
+
+function drawQuartzDate(g, dateStr, x, y, fontPx) {
+  g.save();
+  g.font = `700 ${fontPx}px ${FONT_MONO}`;
+  g.textAlign = 'right';
+  g.textBaseline = 'bottom';
+  g.shadowColor = 'rgba(255, 72, 18, 0.95)';
+  g.shadowBlur = 14;
+  g.fillStyle = 'rgba(255, 134, 48, 0.94)';
+  g.fillText(dateStr, x, y);
+  g.shadowBlur = 4;
+  g.fillStyle = 'rgba(255, 198, 128, 0.88)';
+  g.fillText(dateStr, x, y);
+  g.restore();
+}
+
+function makePreBlurredCanvas(srcCanvas, targetSize, blurPx) {
+  const c = document.createElement('canvas');
+  c.width = targetSize; c.height = targetSize;
+  const g = c.getContext('2d');
+  g.filter = `blur(${blurPx}px)`;
+  g.drawImage(srcCanvas, -blurPx, -blurPx, targetSize + blurPx * 2, targetSize + blurPx * 2);
+  return c;
+}
+
+function buildWoodBackdrop(w, h) {
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  const g = c.getContext('2d');
+  const base = g.createLinearGradient(0, 0, w, h);
+  base.addColorStop(0, '#1B130E');
+  base.addColorStop(0.5, '#261A13');
+  base.addColorStop(1, '#120C09');
+  g.fillStyle = base;
+  g.fillRect(0, 0, w, h);
+
+  const rand = seededRand(2026);
+  for (let i = 0; i < 360; i++) {
+    const x = rand() * w;
+    g.strokeStyle = rand() > 0.5 ? `rgba(88, 56, 36, ${0.04 + rand() * 0.08})` : `rgba(10, 6, 4, ${0.08 + rand() * 0.14})`;
+    g.lineWidth = 1 + rand() * 4;
+    g.beginPath();
+    g.moveTo(x, 0);
+    g.bezierCurveTo(x + (rand() - 0.5) * 28, h * 0.33, x + (rand() - 0.5) * 28, h * 0.66, x + (rand() - 0.5) * 18, h);
+    g.stroke();
+  }
+
+  const spot = g.createRadialGradient(w * 0.5, h * 0.24, w * 0.05, w * 0.5, h * 0.42, Math.max(w, h) * 0.72);
+  spot.addColorStop(0, 'rgba(255, 174, 88, 0.18)');
+  spot.addColorStop(0.45, 'rgba(180, 96, 42, 0.07)');
+  spot.addColorStop(1, 'rgba(0, 0, 0, 0.62)');
+  g.fillStyle = spot;
+  g.fillRect(0, 0, w, h);
+  return c;
+}
+
+function buildGrainTiles() {
+  const tiles = [];
+  for (let k = 0; k < 6; k++) {
+    const c = document.createElement('canvas');
+    c.width = 256; c.height = 256;
+    const g = c.getContext('2d');
+    const id = g.createImageData(256, 256);
+    const rand = seededRand(9001 + k * 7919);
+    for (let i = 0; i < id.data.length; i += 4) {
+      const v = rand() * 255;
+      id.data[i] = v; id.data[i + 1] = v * 0.96; id.data[i + 2] = v * 0.90; id.data[i + 3] = 20;
+    }
+    g.putImageData(id, 0, 0);
+    tiles.push(c);
+  }
+  return tiles;
+}
+
+// Pre-baked glowing amber sprocket sprite (eliminates 40x per-frame shadowBlur CPU bottleneck!)
+function buildSprocketSprite() {
+  const c = document.createElement('canvas');
+  c.width = 64; c.height = 48;
+  const g = c.getContext('2d');
+  g.shadowColor = 'rgba(255, 148, 48, 0.92)';
+  g.shadowBlur = 12;
+  g.fillStyle = '#FFB864';
+  roundRectPath(g, 16, 12, 32, 24, 5);
+  g.fill();
+  return c;
+}
+
+// Alpha-safe celluloid grain tiles for transparent ProRes 4444 cutouts (uses source-over only!)
+function buildAlphaGrainTiles() {
+  const tiles = [];
+  for (let k = 0; k < 4; k++) {
+    const c = document.createElement('canvas');
+    c.width = 160; c.height = 160;
+    const g = c.getContext('2d');
+    const rand = seededRand(4201 + k * 6133);
+    for (let i = 0; i < 680; i++) {
+      const gx = Math.floor(rand() * 160);
+      const gy = Math.floor(rand() * 160);
+      const sz = rand() > 0.78 ? 2 : 1;
+      if (rand() > 0.48) {
+        g.fillStyle = 'rgba(255, 244, 224, 0.16)';
+      } else {
+        g.fillStyle = 'rgba(22, 14, 10, 0.18)';
+      }
+      g.fillRect(gx, gy, sz, sz);
+    }
+    tiles.push(c);
+  }
+  return tiles;
+}
+
+function drawAlphaSafeCutoutFinish(g, x, y, w, h, frameIdx) {
+  if (w <= 2 || h <= 2) return;
+  g.save();
+  g.beginPath();
+  g.rect(x, y, w, h);
+  g.clip();
+
+  // Subtle warm Kodak Portra tint (source-over only, safe over alpha=0!)
+  g.fillStyle = 'rgba(255, 212, 162, 0.075)';
+  g.fillRect(x, y, w, h);
+
+  // Subtle inner radial vignette
+  const cx = x + w / 2, cy = y + h / 2;
+  const maxR = Math.max(w, h) * 0.72;
+  const vig = g.createRadialGradient(cx, cy, maxR * 0.36, cx, cy, maxR);
+  vig.addColorStop(0, 'rgba(14, 8, 4, 0)');
+  vig.addColorStop(1, 'rgba(14, 8, 4, 0.34)');
+  g.fillStyle = vig;
+  g.fillRect(x, y, w, h);
+
+  // Animated 35mm celluloid grain
+  if (ALPHA_GRAIN_TILES.length) {
+    const tile = ALPHA_GRAIN_TILES[Math.floor(frameIdx / 2) % ALPHA_GRAIN_TILES.length];
+    g.globalAlpha = 0.52;
+    g.fillStyle = g.createPattern(tile, 'repeat');
+    g.fillRect(x, y, w, h);
+  }
+  g.restore();
+}
+
+function drawAlphaSafeBurn(g, strength, shift = 0) {
+  if (strength <= 0.005) return;
+  g.save();
+  const bx = W * (0.14 + shift * 0.72);
+  const by = H * (0.28 + Math.sin(shift * 5.2) * 0.22);
+  const rad = Math.max(W, H) * (0.52 + strength * 0.44);
+  const grad = g.createRadialGradient(bx, by, 0, bx, by, rad);
+  grad.addColorStop(0, `rgba(255, 220, 142, ${strength * 0.58})`);
+  grad.addColorStop(0.32, `rgba(255, 114, 34, ${strength * 0.40})`);
+  grad.addColorStop(0.68, `rgba(186, 36, 16, ${strength * 0.18})`);
+  grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, W, H);
+  g.restore();
+}
+
+function drawDecorativeFilmStripAlpha(g, x, y, stripH, scrollPx, opacity = 0.68) {
+  const stripW = W * 2.2;
+  const frameH = Math.round(stripH * 0.58);
+  const frameW = Math.round(frameH * 1.18);
+  const gap = 18;
+  const step = frameW + gap;
+  const padY = (stripH - frameH) / 2;
+
+  g.save();
+  g.globalAlpha = opacity;
+  g.fillStyle = '#140F0D';
+  g.fillRect(x, y, stripW, stripH);
+
+  const rim = g.createLinearGradient(0, y, 0, y + stripH);
+  rim.addColorStop(0, 'rgba(255, 168, 72, 0.24)');
+  rim.addColorStop(0.10, 'rgba(0,0,0,0)');
+  rim.addColorStop(0.90, 'rgba(0,0,0,0)');
+  rim.addColorStop(1, 'rgba(255, 168, 72, 0.24)');
+  g.fillStyle = rim;
+  g.fillRect(x, y, stripW, stripH);
+
+  const hStep = 64, off = ((scrollPx % hStep) + hStep) % hStep;
+  for (let hx = x - hStep + off; hx < x + stripW; hx += hStep) {
+    if (SPROCKET_SPRITE) {
+      g.drawImage(SPROCKET_SPRITE, hx, y + 6, 48, 34);
+      g.drawImage(SPROCKET_SPRITE, hx, y + stripH - 40, 48, 34);
+    }
+  }
+
+  const fOff = ((scrollPx % step) + step) % step;
+  const hues = ['#3A2318', '#4A2B18', '#2C211C', '#4E311B', '#33221A'];
+  let idx = 0;
+  for (let fx = x - step + fOff; fx < x + stripW; fx += step) {
+    const grad = g.createLinearGradient(fx, y + padY, fx + frameW, y + padY + frameH);
+    grad.addColorStop(0, hues[idx % hues.length]);
+    grad.addColorStop(0.5, '#6B3F22');
+    grad.addColorStop(1, '#22150F');
+    g.fillStyle = grad;
+    g.fillRect(fx, y + padY, frameW, frameH);
+    g.strokeStyle = 'rgba(255, 198, 134, 0.16)';
+    g.lineWidth = 1.5;
+    g.strokeRect(fx, y + padY, frameW, frameH);
+    idx++;
+  }
+  g.restore();
+}
+
+function drawWoodenClothespin(g, cx, topY, cardW) {
+  const cw = cardW * 0.088, ch = cardW * 0.175;
+  g.save();
+  g.shadowColor = 'rgba(0,0,0,0.45)';
+  g.shadowBlur = 10;
+  g.shadowOffsetX = 2;
+  g.shadowOffsetY = 5;
+  const cg = g.createLinearGradient(cx - cw / 2, 0, cx + cw / 2, 0);
+  cg.addColorStop(0, '#9E7447'); cg.addColorStop(0.5, '#D9AF79'); cg.addColorStop(1, '#7D5832');
+  g.fillStyle = cg;
+  roundRectPath(g, cx - cw / 2, topY - ch * 0.56, cw, ch, 3);
+  g.fill();
+  g.shadowColor = 'transparent'; g.shadowBlur = 0; g.shadowOffsetX = 0; g.shadowOffsetY = 0;
+  g.fillStyle = '#524942';
+  g.fillRect(cx - cw / 2 - 2, topY - ch * 0.10, cw + 4, 4);
+  g.restore();
+}
+
+// ---------- Reusable Tactile Props ----------
+function drawFilmCanister(g, x, y, w, h, labelYear = '2026', filmLabel = 'PORTRA 400') {
+  g.save();
+  g.translate(x, y);
+
+  g.save();
+  g.shadowColor = 'rgba(0, 0, 0, 0.78)';
+  g.shadowBlur = 42;
+  g.shadowOffsetX = 12;
+  g.shadowOffsetY = 20;
+  g.fillStyle = '#181210';
+  g.fillRect(4, 18, w - 8, h - 36);
+  g.restore();
+
+  const spW = w * 0.42, spH = h * 0.075;
+  const spGrad = g.createLinearGradient((w - spW) / 2, 0, (w + spW) / 2, 0);
+  spGrad.addColorStop(0, '#1B1817'); spGrad.addColorStop(0.32, '#5E5650');
+  spGrad.addColorStop(0.6, '#2A2523'); spGrad.addColorStop(1, '#100E0D');
+  g.fillStyle = spGrad;
+  roundRectPath(g, (w - spW) / 2, 0, spW, spH + 10, 6);
+  g.fill();
+
+  const capH = h * 0.105;
+  const drawCap = (cy) => {
+    const cg = g.createLinearGradient(0, cy, w, cy);
+    cg.addColorStop(0, '#141110'); cg.addColorStop(0.24, '#4C433E');
+    cg.addColorStop(0.5, '#25201D'); cg.addColorStop(0.82, '#171412'); cg.addColorStop(1, '#0C0A09');
+    g.fillStyle = cg;
+    roundRectPath(g, -4, cy, w + 8, capH, 8);
+    g.fill();
+    g.strokeStyle = 'rgba(255,220,175,0.16)';
+    g.lineWidth = 1.5;
+    g.stroke();
+  };
+  drawCap(spH);
+  drawCap(h - capH);
+
+  const bodyY = spH + capH - 2;
+  const bodyH = h - spH - capH * 2 + 4;
+  const bodyGrad = g.createLinearGradient(0, bodyY, w, bodyY);
+  bodyGrad.addColorStop(0, '#8C5214'); bodyGrad.addColorStop(0.18, '#E69B2B');
+  bodyGrad.addColorStop(0.36, '#F7BD52'); bodyGrad.addColorStop(0.68, '#D7841E');
+  bodyGrad.addColorStop(0.92, '#7A4510'); bodyGrad.addColorStop(1, '#4A2809');
+  g.fillStyle = bodyGrad;
+  g.fillRect(0, bodyY, w, bodyH);
+
+  g.fillStyle = 'rgba(18, 13, 10, 0.88)';
+  g.fillRect(0, bodyY, w, bodyH * 0.08);
+  g.fillRect(0, bodyY + bodyH * 0.89, w, bodyH * 0.11);
+
+  g.textAlign = 'center';
+  g.fillStyle = '#B8291A';
+  g.font = `900 ${Math.round(w * 0.21)}px ${FONT_SANS}`;
+  g.fillText('KODAK', w * 0.48, bodyY + bodyH * 0.27);
+  g.fillStyle = '#1B1410';
+  g.font = `700 ${Math.round(w * 0.115)}px ${FONT_MONO}`;
+  g.fillText(filmLabel, w * 0.48, bodyY + bodyH * 0.39);
+  g.font = `800 ${Math.round(w * 0.29)}px ${FONT_SERIF}`;
+  g.fillText(labelYear, w * 0.48, bodyY + bodyH * 0.65);
+  g.font = `600 ${Math.round(w * 0.115)}px ${FONT_MONO}`;
+  g.fillStyle = 'rgba(27, 20, 16, 0.85)';
+  g.fillText('35mm Film', w * 0.48, bodyY + bodyH * 0.81);
+
+  const sheen = g.createLinearGradient(w * 0.22, 0, w * 0.42, 0);
+  sheen.addColorStop(0, 'rgba(255,250,235,0)');
+  sheen.addColorStop(0.5, 'rgba(255,248,225,0.22)');
+  sheen.addColorStop(1, 'rgba(255,250,235,0)');
+  g.fillStyle = sheen;
+  g.fillRect(w * 0.22, bodyY, w * 0.2, bodyH);
+  g.restore();
+}
+
+function draw35mmFilmStrip(g, x, y, frameW, frameH, stripH, photoList, scrollPx, opts = {}) {
+  const { motionBlur = 0, glowSprockets = true, opacity = 1, borderText = 'KODAK PORTRA 400', useSoftBlur = false, maxVisibleX = W + 220, minVisibleX = -220 } = opts;
+  const gap = Math.round(frameW * 0.085);
+  const step = frameW + gap;
+  const padY = (stripH - frameH) / 2;
+
+  g.save();
+  g.globalAlpha = opacity;
+
+  const bgStartX = Math.max(minVisibleX, Math.min(x, -60));
+  const bgEndX = Math.max(maxVisibleX, bgStartX + W + 240);
+  const bgWidth = bgEndX - bgStartX;
+
+  g.fillStyle = '#120E0C';
+  g.fillRect(bgStartX, y, bgWidth, stripH);
+
+  const rim = g.createLinearGradient(0, y, 0, y + stripH);
+  rim.addColorStop(0, 'rgba(255, 168, 72, 0.24)');
+  rim.addColorStop(0.08, 'rgba(0,0,0,0)');
+  rim.addColorStop(0.92, 'rgba(0,0,0,0)');
+  rim.addColorStop(1, 'rgba(255, 168, 72, 0.24)');
+  g.fillStyle = rim;
+  g.fillRect(bgStartX, y, bgWidth, stripH);
+
+  // Fast pre-baked glowing sprocket sprites!
+  const holeW = Math.round(frameW * 0.095);
+  const holeH = Math.round(padY * 0.48);
+  const holeStep = Math.round(holeW * 1.78);
+  const holeOffset = ((scrollPx % holeStep) + holeStep) % holeStep;
+  const topHoleY = y + (padY - holeH) * 0.56;
+  const botHoleY = y + stripH - padY + (padY - holeH) * 0.44;
+  const sprW = holeW * 2.0, sprH = holeH * 2.0;
+
+  for (let hx = bgStartX - holeStep + holeOffset; hx < bgEndX; hx += holeStep) {
+    if (glowSprockets && SPROCKET_SPRITE) {
+      g.drawImage(SPROCKET_SPRITE, hx - holeW * 0.5, topHoleY - holeH * 0.5, sprW, sprH);
+      g.drawImage(SPROCKET_SPRITE, hx - holeW * 0.5, botHoleY - holeH * 0.5, sprW, sprH);
+    } else {
+      g.fillStyle = '#2A201A';
+      roundRectPath(g, hx, topHoleY, holeW, holeH, 4); g.fill();
+      roundRectPath(g, hx, botHoleY, holeW, holeH, 4); g.fill();
+    }
+  }
+
+  const totalCount = photoList.length;
+  const firstIdx = Math.floor((bgStartX - x - scrollPx - frameW) / step) - 1;
+  const lastIdx = Math.ceil((bgEndX - x - scrollPx + frameW) / step) + 1;
+
+  for (let i = firstIdx; i <= lastIdx; i++) {
+    const fx = x + i * step + scrollPx;
+    if (fx + frameW < bgStartX - 20 || fx > bgEndX + 20) continue;
+    const pIdx = ((i % totalCount) + totalCount) % totalCount;
+    const ph = photoList[pIdx];
+
+    g.fillStyle = 'rgba(255, 184, 88, 0.84)';
+    g.font = `700 ${Math.max(11, Math.round(padY * 0.22))}px ${FONT_MONO}`;
+    g.textAlign = 'left';
+    g.fillText(`${borderText}   ${String(pIdx + 1).padStart(2, '0')}A`, fx + 4, y + padY * 0.28);
+
+    const imgSrc = useSoftBlur && ph.softBlurCanvas ? ph.softBlurCanvas : ph.gradedCanvas;
+    if (motionBlur > 0.08) {
+      for (let k = 2; k >= 1; k--) {
+        g.save();
+        g.globalAlpha = opacity * 0.16 * motionBlur;
+        g.drawImage(imgSrc, fx - k * motionBlur * 26, y + padY, frameW, frameH);
+        g.restore();
+      }
+    }
+    g.drawImage(imgSrc, fx, y + padY, frameW, frameH);
+    g.strokeStyle = 'rgba(255, 200, 140, 0.18)';
+    g.lineWidth = 1.5;
+    g.strokeRect(fx, y + padY, frameW, frameH);
+  }
+  g.restore();
+}
+
+function drawPolaroid(g, ph, cx, cy, cardW, rotRad, opts = {}) {
+  const { develop = 1, shadow = 0.55, opacity = 1, clipTop = false, showCaption = true } = opts;
+  const pad = Math.round(cardW * 0.068);
+  const photoS = cardW - pad * 2;
+  const botPad = Math.round(cardW * (showCaption ? 0.22 : 0.15));
+  const cardH = pad + photoS + botPad;
+
+  g.save();
+  g.globalAlpha = opacity;
+  g.translate(cx, cy);
+  g.rotate(rotRad);
+
+  g.shadowColor = `rgba(0, 0, 0, ${shadow})`;
+  g.shadowBlur = 32;
+  g.shadowOffsetX = 6;
+  g.shadowOffsetY = 16;
+
+  const pGrad = g.createLinearGradient(-cardW / 2, -cardH / 2, cardW / 2, cardH / 2);
+  pGrad.addColorStop(0, '#FBF6EC');
+  pGrad.addColorStop(1, '#EDE3D2');
+  g.fillStyle = pGrad;
+  roundRectPath(g, -cardW / 2, -cardH / 2, cardW, cardH, 8);
+  g.fill();
+  g.shadowColor = 'transparent';
+  g.shadowBlur = 0;
+  g.shadowOffsetX = 0;
+  g.shadowOffsetY = 0;
+
+  const px = -cardW / 2 + pad;
+  const py = -cardH / 2 + pad;
+  g.fillStyle = '#181E24';
+  g.fillRect(px, py, photoS, photoS);
+
+  g.save();
+  if (develop < 0.99) {
+    const devE = easeOutCubic(develop);
+    g.globalAlpha = opacity * (0.12 + 0.88 * devE);
+    g.drawImage(ph.gradedCanvas, px, py, photoS, photoS);
+    const fogAlpha = (1 - devE) * 0.92;
+    const fog = g.createRadialGradient(0, py + photoS * 0.45, photoS * 0.1 * devE, 0, py + photoS * 0.5, photoS * 0.85);
+    fog.addColorStop(0, `rgba(116, 148, 168, ${fogAlpha * 0.55})`);
+    fog.addColorStop(0.55, `rgba(52, 74, 88, ${fogAlpha * 0.88})`);
+    fog.addColorStop(1, `rgba(26, 36, 44, ${fogAlpha})`);
+    g.fillStyle = fog;
+    g.fillRect(px, py, photoS, photoS);
+  } else {
+    g.drawImage(ph.gradedCanvas, px, py, photoS, photoS);
+  }
+  g.restore();
+
+  g.strokeStyle = 'rgba(30, 20, 14, 0.22)';
+  g.lineWidth = 1.5;
+  g.strokeRect(px, py, photoS, photoS);
+
+  if (showCaption) {
+    g.fillStyle = '#332821';
+    g.font = `600 ${Math.max(10, Math.round(cardW * 0.054))}px ${FONT_HAND}`;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    const text = (ph.caption || ph.date || '').slice(0, cardW < 210 ? 10 : 18);
+    g.fillText(text, 0, py + photoS + botPad * 0.48);
+  }
+
+  if (clipTop) {
+    const cw = cardW * 0.088, ch = cardW * 0.17;
+    const cg = g.createLinearGradient(-cw / 2, 0, cw / 2, 0);
+    cg.addColorStop(0, '#9E7447'); cg.addColorStop(0.5, '#D4A872'); cg.addColorStop(1, '#7D5832');
+    g.fillStyle = cg;
+    roundRectPath(g, -cw / 2, -cardH / 2 - ch * 0.56, cw, ch, 3);
+    g.fill();
+    g.fillStyle = '#524942';
+    g.fillRect(-cw / 2 - 2, -cardH / 2 - ch * 0.12, cw + 4, 4);
+  }
+  g.restore();
+}
+
+function drawRetroCameraTop(g, cx, topY, camW, camH, flashGlow = 0) {
+  g.save();
+  g.translate(cx - camW / 2, topY);
+
+  g.fillStyle = '#0D0A09';
+  roundRectPath(g, camW * 0.12, -16, camW * 0.76, 30, 6);
+  g.fill();
+  g.strokeStyle = 'rgba(215, 195, 175, 0.28)';
+  g.lineWidth = 2;
+  g.stroke();
+
+  const metal = g.createLinearGradient(0, 0, camW, 0);
+  metal.addColorStop(0, '#6B6560'); metal.addColorStop(0.16, '#C8C2BA');
+  metal.addColorStop(0.45, '#E4DFD8'); metal.addColorStop(0.75, '#B2ABA2'); metal.addColorStop(1, '#5A544F');
+  g.shadowColor = 'rgba(0,0,0,0.8)';
+  g.shadowBlur = 40;
+  g.shadowOffsetX = 0;
+  g.shadowOffsetY = -12;
+  g.fillStyle = metal;
+  roundRectPath(g, 0, 8, camW, camH * 0.44, 18);
+  g.fill();
+  g.shadowColor = 'transparent';
+  g.shadowBlur = 0;
+  g.shadowOffsetX = 0;
+  g.shadowOffsetY = 0;
+
+  g.fillStyle = '#191615';
+  g.fillRect(8, camH * 0.34, camW - 16, camH * 0.76);
+  g.strokeStyle = 'rgba(255,255,255,0.08)';
+  g.lineWidth = 2;
+  g.beginPath(); g.moveTo(8, camH * 0.34); g.lineTo(camW - 8, camH * 0.34); g.stroke();
+
+  const prismW = camW * 0.32;
+  const pGrad = g.createLinearGradient(camW / 2 - prismW / 2, 0, camW / 2 + prismW / 2, 0);
+  pGrad.addColorStop(0, '#78726C'); pGrad.addColorStop(0.5, '#DED8D0'); pGrad.addColorStop(1, '#66605A');
+  g.fillStyle = pGrad;
+  g.beginPath();
+  g.moveTo(camW / 2 - prismW * 0.56, camH * 0.34);
+  g.lineTo(camW / 2 - prismW * 0.36, 12);
+  g.lineTo(camW / 2 + prismW * 0.36, 12);
+  g.lineTo(camW / 2 + prismW * 0.56, camH * 0.34);
+  g.closePath(); g.fill();
+
+  g.fillStyle = '#332F2C';
+  g.beginPath(); g.arc(camW * 0.83, camH * 0.21, camW * 0.052, 0, Math.PI * 2); g.fill();
+  g.fillStyle = '#D94432';
+  g.shadowColor = 'rgba(217, 68, 50, 0.85)';
+  g.shadowBlur = 14 + flashGlow * 28;
+  g.beginPath(); g.arc(camW * 0.83, camH * 0.21, camW * 0.03, 0, Math.PI * 2); g.fill();
+  g.shadowColor = 'transparent'; g.shadowBlur = 0;
+
+  const lr = camW * 0.25;
+  const lg = g.createRadialGradient(camW / 2, camH * 0.72, lr * 0.2, camW / 2, camH * 0.72, lr);
+  lg.addColorStop(0, '#0D1318'); lg.addColorStop(0.55, '#1B1918');
+  lg.addColorStop(0.75, '#4A443F'); lg.addColorStop(0.88, '#171413'); lg.addColorStop(1, '#090807');
+  g.fillStyle = lg;
+  g.beginPath(); g.arc(camW / 2, camH * 0.72, lr, 0, Math.PI * 2); g.fill();
+
+  g.fillStyle = '#2B2521';
+  g.font = `800 ${Math.round(camW * 0.036)}px ${FONT_MONO}`;
+  g.textAlign = 'left';
+  g.fillText(`ANALOG · ${CFG.year}`, camW * 0.09, camH * 0.24);
+  g.restore();
+}
+
+function drawFilmBurnOverlay(g, strength, shift = 0) {
+  if (strength <= 0.005) return;
+  g.save();
+  g.globalCompositeOperation = 'screen';
+  const bx = W * (0.15 + shift * 0.7);
+  const by = H * (0.28 + Math.sin(shift * 5) * 0.2);
+  const rad = Math.max(W, H) * (0.55 + strength * 0.45);
+  const grad = g.createRadialGradient(bx, by, 0, bx, by, rad);
+  grad.addColorStop(0, `rgba(255, 224, 152, ${strength * 0.88})`);
+  grad.addColorStop(0.32, `rgba(255, 118, 34, ${strength * 0.72})`);
+  grad.addColorStop(0.68, `rgba(196, 38, 18, ${strength * 0.36})`);
+  grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, W, H);
+  g.restore();
+}
+
+// ---------- Dynamic Multi-Photo Wall Masonry Builder (Supports 5..50 photos!) ----------
+function buildWallSlots(photoCount, isLand) {
+  const N = Math.max(6, Math.min(36, photoCount));
+  const slots = [];
+  const rand = seededRand(2026 + N * 37);
+
+  // Split cleanly into top half (y: 0.10..0.41) & bottom half (y: 0.61..0.91), preserving clean center band for "— 2026 —"!
+  const topN = Math.ceil(N / 2);
+  const botN = N - topN;
+
+  const packZone = (count, yMin, yMax) => {
+    const cols = isLand
+      ? (count <= 4 ? count : count <= 10 ? 5 : 6)
+      : (count <= 5 ? 3 : count <= 10 ? 4 : 5);
+    const rows = Math.ceil(count / cols);
+    const padX = isLand ? 0.07 : 0.06;
+    const availW = 1 - padX * 2;
+    const cardWFrac = Math.min(isLand ? 0.165 : 0.30, (availW / cols) * 0.90);
+
+    let idx = 0;
+    for (let r = 0; r < rows; r++) {
+      const inRow = Math.min(cols, count - idx);
+      const rowSpan = inRow * cardWFrac * 1.07;
+      const startX = 0.5 - rowSpan / 2 + (cardWFrac * 1.07) / 2;
+      const cy = rows === 1 ? (yMin + yMax) / 2 : lerp(yMin + 0.05, yMax - 0.04, r / (rows - 1));
+      for (let c = 0; c < inRow; c++) {
+        const cx = startX + c * (cardWFrac * 1.07) + (rand() - 0.5) * 0.014;
+        slots.push({
+          x: cx,
+          y: cy + (rand() - 0.5) * 0.012,
+          s: cardWFrac * (0.97 + rand() * 0.06),
+          r: (rand() - 0.5) * 0.095,
+          showCaption: count <= 8,
+        });
+        idx++;
+      }
+    }
+  };
+
+  packZone(topN, isLand ? 0.10 : 0.09, isLand ? 0.39 : 0.41);
+  packZone(botN, isLand ? 0.62 : 0.60, isLand ? 0.90 : 0.91);
+  return slots;
+}
+
+// ---------- FULL MP4 5-ACT RENDERER ----------
+function renderAct1(t) {
+  const isLand = W > H;
+  ctx.drawImage(WOOD_BG, 0, 0);
+
+  const safeGlow = ctx.createRadialGradient(W * 0.82, H * 0.14, 12, W * 0.82, H * 0.14, W * 0.46);
+  safeGlow.addColorStop(0, 'rgba(255, 86, 32, 0.55)');
+  safeGlow.addColorStop(0.4, 'rgba(210, 48, 22, 0.16)');
+  safeGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = safeGlow;
+  ctx.fillRect(0, 0, W, H);
+
+  const dur = T.act1End;
+  const brakeStart = dur - 0.65;
+  const pullP = invLerp(0.15, brakeStart, t);
+  const brakeP = invLerp(brakeStart, dur, t);
+  const zoomIntoFrame = easeInCubic(brakeP);
+
+  ctx.save();
+  if (zoomIntoFrame > 0.001) {
+    const scale = 1 + zoomIntoFrame * 2.15;
+    ctx.translate(W * 0.56, H * 0.49);
+    ctx.scale(scale, scale);
+    ctx.translate(-W * 0.56, -H * 0.49);
+  }
+
+  const canW = isLand ? W * 0.15 : W * 0.28;
+  const canH = canW * 2.02;
+  const canX = isLand ? W * 0.06 : W * 0.035;
+  const canY = H * 0.49 - canH / 2;
+
+  const stripH = canH * 0.78;
+  const frameH = stripH * 0.74;
+  const frameW = frameH * 0.96;
+  const stripY = H * 0.49 - stripH / 2;
+
+  const framesToSweep = Math.min(Math.max(8, PHOTOS.length * 0.75), 16);
+  const accelDist = Math.pow(pullP, 1.38) * frameW * framesToSweep;
+  const speedBlur = pullP < 0.96 ? clamp(Math.sin(pullP * Math.PI) * 1.15, 0, 1) : 0;
+
+  const leadTipX = lerp(canX + canW * 0.76, W + 40, easeOutCubic(invLerp(0.12, 1.25, t)));
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(canX + canW * 0.72, 0, Math.max(0, leadTipX - (canX + canW * 0.72)), H);
+  ctx.clip();
+  draw35mmFilmStrip(
+    ctx,
+    canX + canW * 0.72 - frameW * (framesToSweep + 0.5),
+    stripY, frameW, frameH, stripH, PHOTOS, accelDist,
+    { motionBlur: speedBlur, glowSprockets: true, borderText: CFG.filmLabel }
+  );
+  ctx.restore();
+
+  drawFilmCanister(ctx, canX, canY, canW, canH, CFG.year, CFG.filmLabel);
+
+  if (CFG.owner) {
+    ctx.save();
+    ctx.globalAlpha = clamp(invLerp(0.1, 0.7, t) * (1 - brakeP * 1.4));
+    ctx.fillStyle = 'rgba(255, 224, 178, 0.85)';
+    ctx.font = `700 ${Math.round(Math.min(W, H) * 0.024)}px ${FONT_MONO}`;
+    ctx.textAlign = 'left';
+    ctx.fillText(`ROLL #${CFG.year} · ${CFG.owner} · ${PHOTOS.length} FRAMES`, W * 0.06, H * 0.085);
+    ctx.restore();
+  }
+  ctx.restore();
+
+  const openBurn = (1 - easeOutCubic(invLerp(0.0, 0.85, t))) * 0.82;
+  drawFilmBurnOverlay(ctx, openBurn + Math.sin(pullP * Math.PI) * 0.28, pullP);
+
+  if (t >= brakeStart - 0.07 && t <= brakeStart + 0.37) {
+    const f = 1 - Math.abs((t - (brakeStart + 0.05)) / 0.24);
+    if (f > 0) {
+      ctx.fillStyle = `rgba(255, 246, 232, ${clamp(f * 0.88)})`;
+      ctx.fillRect(0, 0, W, H);
+    }
+  }
+}
+
+function renderAct2(t) {
+  const local = t - T.act1End;
+  const dur = T.act2End - T.act1End;
+  const count = T.act2Frames;
+  const seg = dur / count;
+  const idx = Math.min(count - 1, Math.floor(local / seg));
+  const segP = clamp((local - idx * seg) / seg);
+
+  ctx.fillStyle = '#0D0A09';
+  ctx.fillRect(0, 0, W, H);
+
+  // Distribute indices evenly across the full album so Act 2 spans Jan -> Dec!
+  const pickIdx = (k) => Math.floor((k / Math.max(1, count)) * PHOTOS.length) % PHOTOS.length;
+  const phCurr = PHOTOS[pickIdx(idx)];
+  const phNext = PHOTOS[pickIdx(Math.min(count - 1, idx + 1))];
+
+  ctx.save();
+  ctx.globalAlpha = 0.28;
+  ctx.drawImage(phCurr.ambientBlurCanvas, -W * 0.15, -H * 0.15, W * 1.3, H * 1.3);
+  ctx.restore();
+
+  const nextApproach = easeInCubic(invLerp(0.62, 1.0, segP));
+  if (nextApproach > 0.01 && idx < count - 1) {
+    const sz = Math.min(W * 0.86, H * 0.52) * lerp(0.45, 0.82, nextApproach);
+    ctx.save();
+    ctx.globalAlpha = nextApproach * 0.72;
+    ctx.drawImage(phNext.softBlurCanvas, W / 2 - sz / 2, H * 0.46 - sz / 2, sz, sz);
+    ctx.restore();
+  }
+
+  const enterP = easeOutQuart(invLerp(0.0, 0.26, segP));
+  const exitP = easeInCubic(invLerp(0.76, 1.0, segP));
+  const heroSz = Math.min(W * 0.88, H * 0.56) * (lerp(0.74, 1.03, enterP) + exitP * 0.72);
+  const blurWeight = clamp((1 - enterP) * 0.9 + exitP * 1.1, 0, 1);
+  const heroAlpha = clamp(enterP * 1.3) * (1 - exitP * 0.92);
+
+  ctx.save();
+  ctx.globalAlpha = heroAlpha;
+  ctx.translate(W / 2 + Math.sin(local * 1.2 + idx) * 10, H * 0.46 + Math.cos(local * 1.1 + idx) * 8);
+  ctx.rotate((idx % 2 === 0 ? 1 : -1) * lerp(0.025, -0.012, segP));
+
+  const pad = heroSz * 0.045;
+  ctx.shadowColor = 'rgba(0,0,0,0.85)';
+  ctx.shadowBlur = 46;
+  ctx.fillStyle = '#14100E';
+  roundRectPath(ctx, -heroSz / 2 - pad, -heroSz / 2 - pad, heroSz + pad * 2, heroSz + pad * 2, 10);
+  ctx.fill();
+  ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0;
+
+  ctx.drawImage(phCurr.gradedCanvas, -heroSz / 2, -heroSz / 2, heroSz, heroSz);
+  if (blurWeight > 0.04) {
+    ctx.save();
+    ctx.globalAlpha = heroAlpha * blurWeight;
+    ctx.drawImage(phCurr.softBlurCanvas, -heroSz / 2, -heroSz / 2, heroSz, heroSz);
+    ctx.restore();
+  }
+  ctx.strokeStyle = 'rgba(255, 200, 140, 0.24)';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(-heroSz / 2, -heroSz / 2, heroSz, heroSz);
+  ctx.restore();
+
+  const fgShift = local * 180;
+  ctx.save();
+  ctx.globalAlpha = 0.50;
+  ctx.save();
+  ctx.translate(W * 0.5, H * 0.085); ctx.rotate(0.18);
+  draw35mmFilmStrip(ctx, -W * 1.2, -90, 200, 140, 195, PHOTOS, -fgShift, { glowSprockets: true, useSoftBlur: true });
+  ctx.restore();
+  ctx.save();
+  ctx.translate(W * 0.5, H * 0.915); ctx.rotate(0.18);
+  draw35mmFilmStrip(ctx, -W * 1.2, -90, 210, 145, 200, PHOTOS, fgShift * 0.85, { glowSprockets: true, useSoftBlur: true });
+  ctx.restore();
+  ctx.restore();
+
+  const capAlpha = clamp(invLerp(0.12, 0.30, segP)) * (1 - clamp(invLerp(0.75, 0.94, segP)));
+  ctx.save();
+  ctx.globalAlpha = capAlpha;
+  ctx.textAlign = 'center';
+  ctx.fillStyle = 'rgba(255, 192, 114, 0.85)';
+  ctx.font = `700 ${Math.round(Math.min(W, H) * 0.021)}px ${FONT_MONO}`;
+  ctx.fillText(`FRAME ${String(idx + 1).padStart(2, '0')}A · ${phCurr.date}`, W / 2, H * 0.785);
+  if (phCurr.caption) {
+    ctx.fillStyle = '#F7EFE3';
+    ctx.font = `600 ${Math.round(Math.min(W, H) * 0.036)}px ${FONT_SERIF}`;
+    ctx.fillText(phCurr.caption, W / 2, H * 0.828);
+  }
+  ctx.restore();
+
+  const seamBurn = Math.max(1 - invLerp(0.0, 0.22, segP), invLerp(0.84, 1.0, segP));
+  drawFilmBurnOverlay(ctx, seamBurn * 0.68, (idx * 0.31 + segP) % 1);
+}
+
+function renderAct3(t) {
+  const local = t - T.act2End;
+  ctx.drawImage(WOOD_BG, 0, 0);
+
+  const cone = ctx.createRadialGradient(W * 0.5, 0, 20, W * 0.5, H * 0.35, Math.max(W, H) * 0.62);
+  cone.addColorStop(0, 'rgba(255, 212, 128, 0.38)');
+  cone.addColorStop(0.5, 'rgba(255, 154, 66, 0.10)');
+  cone.addColorStop(1, 'rgba(0, 0, 0, 0.45)');
+  ctx.fillStyle = cone; ctx.fillRect(0, 0, W, H);
+
+  const lampGrad = ctx.createLinearGradient(W * 0.36, 0, W * 0.64, 0);
+  lampGrad.addColorStop(0, '#4E361B'); lampGrad.addColorStop(0.5, '#C4924A'); lampGrad.addColorStop(1, '#3D2914');
+  ctx.fillStyle = lampGrad;
+  ctx.beginPath(); ctx.ellipse(W * 0.5, 12, W * 0.16, 48, 0, 0, Math.PI); ctx.fill();
+
+  // Dynamic hero selection (from plan heroIndices or evenly spread across year)
+  const hIdx = CFG.heroIndices && CFG.heroIndices.length >= 3
+    ? CFG.heroIndices.slice(0, 3)
+    : [Math.floor(PHOTOS.length * 0.25), Math.floor(PHOTOS.length * 0.58), Math.floor(PHOTOS.length * 0.88)];
+  const picks = hIdx.map((i) => PHOTOS[((i % PHOTOS.length) + PHOTOS.length) % PHOTOS.length]);
+
+  const isLand = W > H;
+  const camW = isLand ? W * 0.34 : W * 0.72;
+  const camH = isLand ? H * 0.30 : H * 0.21;
+  const camTopY = H - camH * 0.86;
+  const slotY = camTopY - 6;
+  const cardW = isLand ? W * 0.24 : W * 0.47;
+
+  const rests = isLand
+    ? [{ x: W * 0.24, y: H * 0.42, rot: -0.11 }, { x: W * 0.76, y: H * 0.43, rot: 0.10 }, { x: W * 0.50, y: H * 0.50, rot: -0.015 }]
+    : [{ x: W * 0.29, y: H * 0.27, rot: -0.09 }, { x: W * 0.72, y: H * 0.29, rot: 0.11 }, { x: W * 0.50, y: H * 0.58, rot: -0.012 }];
+
+  const ejectTimes = [0.25, 2.15, 4.05];
+  let flashNow = 0;
+
+  ctx.save();
+  ctx.beginPath(); ctx.rect(0, 0, W, camTopY + 12); ctx.clip();
+
+  picks.forEach((ph, i) => {
+    const et = local - ejectTimes[i];
+    if (et < 0) return;
+    if (et < 0.26) flashNow = Math.max(flashNow, 1 - et / 0.26);
+
+    const ejectP = easeOutCubic(invLerp(0.0, 0.85, et));
+    const stepJitter = et < 0.85 ? Math.sin(et * 46) * 2.5 * (1 - ejectP) : 0;
+    const devP = clamp(invLerp(0.35, 1.85, et));
+    const nextStart = i < 2 ? ejectTimes[i + 1] - ejectTimes[i] : 99;
+    const settleP = i < 2 ? easeInOutCubic(invLerp(nextStart - 0.55, nextStart + 0.1, et)) : 0;
+
+    const emergeY = lerp(slotY + cardW * 0.62, isLand ? H * 0.50 : H * 0.60, ejectP) + stepJitter;
+    const cx = lerp(W * 0.5, rests[i].x, settleP);
+    const cy = lerp(emergeY, rests[i].y, settleP);
+    const rot = lerp(0, rests[i].rot, settleP);
+    const scale = lerp(1.0, i < 2 ? (isLand ? 0.84 : 0.78) : 1.04, settleP);
+
+    if (devP < 0.96 && et > 0.12) {
+      const mistA = Math.sin(clamp(invLerp(0.12, 1.85, et)) * Math.PI) * 0.42;
+      ctx.save();
+      for (let m = 0; m < 4; m++) {
+        const mx = cx + Math.sin(local * 1.6 + m * 2.1) * cardW * 0.26;
+        const my = cy + Math.cos(local * 1.3 + m * 1.7) * cardW * 0.16;
+        const mg = ctx.createRadialGradient(mx, my, 10, mx, my, cardW * 0.62);
+        mg.addColorStop(0, `rgba(176, 214, 232, ${mistA})`);
+        mg.addColorStop(1, 'rgba(130, 176, 200, 0)');
+        ctx.fillStyle = mg;
+        ctx.fillRect(cx - cardW, cy - cardW, cardW * 2, cardW * 2);
+      }
+      ctx.restore();
+    }
+
+    ctx.save();
+    ctx.translate(cx, cy); ctx.scale(scale, scale);
+    drawPolaroid(ctx, ph, 0, 0, cardW, rot, { develop: devP, shadow: 0.62 });
+    ctx.restore();
+  });
+  ctx.restore();
+
+  drawRetroCameraTop(ctx, W * 0.5, camTopY, camW, camH, flashNow);
+  if (flashNow > 0.02) {
+    ctx.fillStyle = `rgba(255, 248, 236, ${flashNow * 0.58})`;
+    ctx.fillRect(0, 0, W, H);
+  }
+}
+
+let CACHED_WALL_SLOTS = null;
+function renderAct4(t) {
+  const local = t - T.act3End;
+  const dur = T.act4End - T.act3End;
+  const montageDur = Math.min(2.2, dur * 0.33);
+  ctx.drawImage(WOOD_BG, 0, 0);
+
+  if (local < montageDur) {
+    const mp = local / montageDur;
+    const stripH = H * 0.26;
+    const frameH = stripH * 0.72;
+    const frameW = frameH * 0.96;
+    const rows = [
+      { y: H * 0.09, dir: 1, speed: 980 },
+      { y: H * 0.37, dir: -1, speed: 1180 },
+      { y: H * 0.65, dir: 1, speed: 920 },
+    ];
+    rows.forEach((r, idx) => {
+      draw35mmFilmStrip(ctx, -W * 0.6, r.y, frameW, frameH, stripH, PHOTOS, r.dir * local * r.speed + idx * 280, {
+        motionBlur: 0.65, glowSprockets: true, borderText: CFG.filmLabel,
+      });
+    });
+    drawFilmBurnOverlay(ctx, Math.sin(mp * Math.PI) * 0.52, mp);
+    return;
+  }
+
+  const wallP = easeOutQuart(invLerp(montageDur, dur - 0.3, local));
+  const camScale = lerp(1.58, 1.0, wallP);
+
+  ctx.save();
+  ctx.translate(W / 2, H / 2); ctx.scale(camScale, camScale); ctx.translate(-W / 2, -H / 2);
+
+  const rand = seededRand(2027);
+  for (let b = 0; b < 16; b++) {
+    const bx = rand() * W, by = rand() * H, br = 24 + rand() * 72;
+    const bg = ctx.createRadialGradient(bx, by, 2, bx, by, br);
+    bg.addColorStop(0, `rgba(255, 198, 112, ${0.14 + 0.06 * Math.sin(local * 2 + b)})`);
+    bg.addColorStop(1, 'rgba(255, 170, 70, 0)');
+    ctx.fillStyle = bg; ctx.beginPath(); ctx.arc(bx, by, br, 0, Math.PI * 2); ctx.fill();
+  }
+
+  if (!CACHED_WALL_SLOTS) CACHED_WALL_SLOTS = buildWallSlots(PHOTOS.length, W > H);
+  CACHED_WALL_SLOTS.forEach((sl, i) => {
+    const ph = PHOTOS[i % PHOTOS.length];
+    const sway = Math.sin(local * 1.4 + i * 0.9) * 0.011;
+    drawPolaroid(ctx, ph, W * sl.x, H * sl.y, W * sl.s, sl.r + sway, {
+      develop: 1, shadow: 0.52, clipTop: true, showCaption: sl.showCaption,
+    });
+  });
+
+  const titleAlpha = easeOutCubic(invLerp(montageDur + 0.25, montageDur + 1.1, local));
+  ctx.save();
+  ctx.globalAlpha = titleAlpha;
+  const bandGrad = ctx.createRadialGradient(W / 2, H * 0.505, 10, W / 2, H * 0.505, W * 0.48);
+  bandGrad.addColorStop(0, 'rgba(18, 12, 9, 0.84)');
+  bandGrad.addColorStop(1, 'rgba(18, 12, 9, 0)');
+  ctx.fillStyle = bandGrad;
+  ctx.fillRect(0, H * 0.42, W, H * 0.17);
+
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.shadowColor = 'rgba(246, 184, 92, 0.72)'; ctx.shadowBlur = 28;
+  ctx.fillStyle = '#F7CA7A';
+  ctx.font = `700 ${Math.round(Math.min(W, H) * 0.115)}px ${FONT_SERIF}`;
+  ctx.fillText(`— ${CFG.year} —`, W / 2, H * 0.505);
+  ctx.restore();
+  ctx.restore();
+
+  drawFilmBurnOverlay(ctx, (1 - clamp(invLerp(montageDur, montageDur + 0.6, local))) * 0.6, 0.55);
+}
+
+function renderAct5(t) {
+  const local = t - T.act4End;
+  const dur = T.duration - T.act4End;
+  const isLand = W > H;
+  ctx.drawImage(WOOD_BG, 0, 0);
+
+  const spot = ctx.createRadialGradient(W * 0.5, H * 0.42, 40, W * 0.5, H * 0.48, Math.max(W, H) * 0.7);
+  spot.addColorStop(0, 'rgba(255, 192, 108, 0.15)');
+  spot.addColorStop(1, 'rgba(0, 0, 0, 0.62)');
+  ctx.fillStyle = spot; ctx.fillRect(0, 0, W, H);
+
+  const flipP = easeInOutCubic(invLerp(0.25, 1.35, local));
+  const scaleX = Math.max(0.02, Math.abs(Math.cos(flipP * Math.PI)));
+  const showingBack = flipP >= 0.5;
+
+  const cardW = isLand ? W * 0.27 : W * 0.62;
+  const cardH = cardW * 1.15;
+  const cardCX = isLand ? W * 0.30 : W * 0.50;
+  const cardCY = isLand ? H * 0.47 : H * 0.33;
+
+  ctx.save();
+  ctx.translate(cardCX, cardCY);
+  ctx.rotate(isLand ? -0.05 : -0.075);
+  ctx.scale(scaleX, 1);
+
+  if (!showingBack) {
+    drawPolaroid(ctx, PHOTOS[1 % PHOTOS.length], 0, 0, cardW, 0, { develop: 1, shadow: 0.64 });
+  } else {
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.68)'; ctx.shadowBlur = 42; ctx.shadowOffsetX = 10; ctx.shadowOffsetY = 22;
+    const bg = ctx.createLinearGradient(-cardW / 2, -cardH / 2, cardW / 2, cardH / 2);
+    bg.addColorStop(0, '#F5EBDC'); bg.addColorStop(1, '#E3D3BC');
+    ctx.fillStyle = bg;
+    roundRectPath(ctx, -cardW / 2, -cardH / 2, cardW, cardH, 10); ctx.fill();
+    ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0; ctx.shadowOffsetX = 0; ctx.shadowOffsetY = 0;
+
+    ctx.strokeStyle = 'rgba(92, 72, 54, 0.16)'; ctx.lineWidth = 2;
+    roundRectPath(ctx, -cardW / 2 + 18, -cardH / 2 + 18, cardW - 36, cardH - 36, 6); ctx.stroke();
+
+    const write1 = easeOutCubic(invLerp(1.25, 2.15, local));
+    const write2 = easeOutCubic(invLerp(1.85, 2.85, local));
+    const underlineP = easeOutCubic(invLerp(2.55, 3.15, local));
+
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#241B16';
+    ctx.font = `600 ${Math.round(cardW * 0.105)}px ${FONT_HAND}`;
+    if (write1 > 0.01) {
+      ctx.save(); ctx.beginPath(); ctx.rect(-cardW / 2, -cardH * 0.25, cardW * write1, cardH * 0.25); ctx.clip();
+      ctx.fillText(CFG.closingLine1, 0, -cardH * 0.11); ctx.restore();
+    }
+    if (write2 > 0.01) {
+      ctx.save(); ctx.beginPath(); ctx.rect(-cardW / 2, 0, cardW * write2, cardH * 0.25); ctx.clip();
+      ctx.fillText(CFG.closingLine2, 0, cardH * 0.09); ctx.restore();
+    }
+    if (underlineP > 0.01) {
+      const ux1 = -cardW * 0.28, ux2 = lerp(ux1, cardW * 0.28, underlineP);
+      ctx.strokeStyle = 'rgba(52, 38, 28, 0.72)'; ctx.lineWidth = 3; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(ux1, cardH * 0.23); ctx.quadraticCurveTo(0, cardH * 0.20, ux2, cardH * 0.22); ctx.stroke();
+    }
+  }
+  ctx.restore();
+
+  const canW = isLand ? W * 0.14 : W * 0.26;
+  const canH = canW * 1.98;
+  const canX = isLand ? W * 0.76 : W * 0.68;
+  const canY = isLand ? H * 0.50 - canH / 2 : H * 0.69 - canH / 2;
+  const stripH = canH * 0.70, frameH = stripH * 0.72, frameW = frameH * 0.96;
+  const stripY = canY + (canH - stripH) / 2;
+
+  const rwP = invLerp(2.2, 4.15, local);
+  const rwEase = easeInOutCubic(rwP);
+  const rwSpeed = rwP > 0.02 && rwP < 0.97 ? Math.sin(rwP * Math.PI) : 0;
+
+  if (rwP < 0.995) {
+    ctx.save();
+    ctx.beginPath(); ctx.rect(0, 0, canX + canW * 0.24, H); ctx.clip();
+    draw35mmFilmStrip(ctx, lerp(-W * 1.65, canX + canW * 0.24, rwEase), stripY, frameW, frameH, stripH, PHOTOS, 0, {
+      motionBlur: rwSpeed * 1.35, glowSprockets: true, borderText: CFG.filmLabel,
+    });
+    if (rwSpeed > 0.05) {
+      ctx.globalCompositeOperation = 'screen';
+      const sg = ctx.createLinearGradient(0, stripY, canX + 40, stripY);
+      sg.addColorStop(0, 'rgba(255, 165, 65, 0)');
+      sg.addColorStop(0.7, `rgba(255, 178, 78, ${rwSpeed * 0.45})`);
+      sg.addColorStop(1, `rgba(255, 224, 148, ${rwSpeed * 0.78})`);
+      ctx.fillStyle = sg; ctx.fillRect(0, stripY - 18, canX + 40, stripH + 36);
+    }
+    ctx.restore();
+  }
+
+  const clickJolt = local >= 4.12 && local <= 4.35 ? Math.sin((local - 4.12) * 45) * 3.5 * (1 - (local - 4.12) / 0.23) : 0;
+  drawFilmCanister(ctx, canX + clickJolt, canY, canW, canH, CFG.year, CFG.filmLabel);
+
+  const sealAlpha = easeOutCubic(invLerp(2.4, 3.3, local));
+  ctx.save();
+  ctx.globalAlpha = sealAlpha;
+  ctx.textAlign = 'center';
+  ctx.shadowColor = 'rgba(247, 202, 122, 0.55)'; ctx.shadowBlur = 16;
+  ctx.fillStyle = '#F7CA7A';
+  ctx.font = `600 ${Math.round(Math.min(W, H) * 0.030)}px ${FONT_SERIF}`;
+  ctx.fillText(`— ${CFG.year} 已封存 · 下一卷 ${Number(CFG.year) + 1} —`, W / 2, H * 0.925);
+  ctx.restore();
+
+  if (!CFG.noBlackFadeOut) {
+    const fadeOut = easeInCubic(invLerp(dur - 0.55, dur, local));
+    if (fadeOut > 0.001) {
+      ctx.fillStyle = `rgba(10, 7, 5, ${fadeOut})`;
+      ctx.fillRect(0, 0, W, H);
+    }
+  }
+}
+
+// ---------- JIANYING 12-MONTH TRUE-ALPHA OVERLAY RENDERER V2 (28.0s, 5 Acts, 12 slots + 6-tile Wall) ----------
+// Zero personal watermarks, zero trailing black screen, true transparent cutout windows + alpha-safe film finish!
+function renderJianyingAlphaOverlay(t, frameIdx = 0) {
+  ctx.clearRect(0, 0, W, H);
+  const cleanV2b = CFG.overlayVersion === 22 || CFG.overlayVersion === 23;
+  const isV2c = CFG.overlayVersion === 23;
+  const act4End = isV2c ? 21.0 : 22.8;
+
+  // V2 12-Month Fixed Slot Schedule (28.0s total):
+  // Act 1 (Slots 1-3, 01-03月):  0.00s -  3.60s (1.2s each) -> Real horizontal pull-out from left 2026 canister + sweeping divider bar
+  // Act 2 (Slots 4-9, 04-09月):  3.60s - 12.00s (1.4s each) -> Diagonal tilted blurred 35mm rails + breathing darkroom slide mount
+  // Act 3 (Slots 10-12, 10-12月): 12.00s - 18.60s (2.2s each) -> True physical upward Polaroid ejection + cyan chemical development
+  // Act 4 (6-Tile Memory Wall): 18.60s - 22.80s (4.2s)      -> 6 axis-aligned Polaroid cutouts on twine + glowing — 2026 —
+  // Act 5 (Backside + Rewind):  22.80s - 28.00s (5.2s)      -> Opaque Polaroid backside handwriting + brisk electric film rewind
+
+  if (t < 3.6) {
+    // Act 1: Real horizontal 35mm film pull out of left Kodak 2026 canister
+    const slotIdx = Math.min(2, Math.floor(t / 1.2));
+    const sp = (t - slotIdx * 1.2) / 1.2;
+
+    ctx.drawImage(WOOD_BG, 0, 0);
+    const safeGlow = ctx.createRadialGradient(W * 0.82, H * 0.14, 12, W * 0.82, H * 0.14, W * 0.48);
+    safeGlow.addColorStop(0, cleanV2b ? 'rgba(255, 86, 32, 0.22)' : 'rgba(255, 86, 32, 0.52)');
+    safeGlow.addColorStop(0.4, cleanV2b ? 'rgba(210, 48, 22, 0.06)' : 'rgba(210, 48, 22, 0.16)');
+    safeGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = safeGlow;
+    ctx.fillRect(0, 0, W, H);
+
+    const canW = W * 0.27, canH = canW * 2.0;
+    const canX = W * 0.03, canY = H * 0.50 - canH / 2;
+    const winX = W * 0.285, winY = H * 0.34, winW = W * 0.675, winH = H * 0.32;
+    const railH = 84;
+    const stripLeft = canX + canW * 0.72;
+    const leadTipX = lerp(canX + canW * 0.74, W + 40, easeOutCubic(invLerp(0.05, 0.85, t)));
+
+    // Clip strip & aperture to pull-out front edge so film physically pulls across the walnut desk!
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(stripLeft, 0, Math.max(0, leadTipX - stripLeft), H);
+    ctx.clip();
+
+    ctx.fillStyle = '#120E0C';
+    ctx.fillRect(stripLeft, winY - railH, W - stripLeft + 80, winH + railH * 2);
+
+    const rim = ctx.createLinearGradient(0, winY - railH, 0, winY + winH + railH);
+    rim.addColorStop(0, 'rgba(255, 168, 72, 0.28)');
+    rim.addColorStop(0.06, 'rgba(0,0,0,0)');
+    rim.addColorStop(0.94, 'rgba(0,0,0,0)');
+    rim.addColorStop(1, 'rgba(255, 168, 72, 0.28)');
+    ctx.fillStyle = rim;
+    ctx.fillRect(stripLeft, winY - railH, W - stripLeft + 80, winH + railH * 2);
+
+    // Cut true-alpha window only within revealed film segment
+    const cutRight = Math.min(winX + winW, leadTipX - 18);
+    const cutW = Math.max(0, cutRight - winX);
+    if (cutW > 0) {
+      ctx.clearRect(winX, winY, cutW, winH);
+      if (!cleanV2b) drawAlphaSafeCutoutFinish(ctx, winX, winY, cutW, winH, frameIdx);
+    }
+
+    // Glowing scrolling sprockets + Kodak edge markings
+    const scrollPx = t * 520;
+    const hStep = 64, off = ((scrollPx % hStep) + hStep) % hStep;
+    for (let hx = stripLeft - hStep + off; hx < W + 60; hx += hStep) {
+      ctx.drawImage(SPROCKET_SPRITE, hx, winY - railH + 14, 52, 38);
+      ctx.drawImage(SPROCKET_SPRITE, hx, winY + winH + 24, 52, 38);
+    }
+    ctx.fillStyle = 'rgba(255, 188, 96, 0.82)';
+    ctx.font = `700 18px ${FONT_MONO}`;
+    ctx.textAlign = 'left';
+    ctx.fillText(`KODAK ${CFG.filmLabel}   0${slotIdx + 1}A   ▸`, winX + 12, winY - 12);
+
+    // Sweeping 35mm inter-frame divider bar at slot transitions (0->1, 1->2)
+    let barP = -1;
+    if (slotIdx < 2 && sp > 0.80) barP = invLerp(0.80, 1.0, sp) * 0.52;
+    else if (slotIdx > 0 && sp < 0.20) barP = 0.52 + invLerp(0.0, 0.20, sp) * 0.58;
+    if (barP >= 0) {
+      const barW = 56;
+      const barX = lerp(winX - barW, winX + winW + 20, barP);
+      ctx.fillStyle = '#120E0C';
+      ctx.fillRect(barX, winY - railH, barW, winH + railH * 2);
+      ctx.strokeStyle = 'rgba(255, 186, 98, 0.55)';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(barX + 2, winY); ctx.lineTo(barX + 2, winY + winH);
+      ctx.moveTo(barX + barW - 2, winY); ctx.lineTo(barX + barW - 2, winY + winH);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // Left 2026 canister on top
+    drawFilmCanister(ctx, canX, canY, canW, canH, CFG.year, CFG.filmLabel);
+
+    // Quartz date once revealed
+    if (leadTipX > winX + winW - 40) {
+      drawQuartzDate(ctx, `'${CFG.year.slice(-2)} 0${slotIdx + 1}`, winX + winW - 22, winY + winH - 18, 36);
+    }
+
+    ctx.fillStyle = 'rgba(255, 224, 178, 0.90)';
+    ctx.font = `700 26px ${FONT_MONO}`;
+    ctx.textAlign = 'left';
+    ctx.fillText(`ROLL #${CFG.year} · 0${slotIdx + 1} 月`, W * 0.06, H * 0.085);
+
+    const openBurn = (1 - easeOutCubic(invLerp(0.0, 0.65, t))) * 0.78;
+    const seamBurn = Math.max(slotIdx > 0 ? 1 - invLerp(0, 0.22, sp) : 0, invLerp(0.84, 1, sp));
+    if (!cleanV2b) drawAlphaSafeBurn(ctx, Math.max(openBurn, seamBurn * 0.58), (slotIdx * 0.37 + sp) % 1);
+
+  } else if (t < 12.0) {
+    // Act 2 (Slots 4..9 = 04..09月): Diagonal blurred 35mm depth rails + breathing slide mount
+    const local = t - 3.6;
+    const slotIdx = Math.min(5, Math.floor(local / 1.4));
+    const sp = (local - slotIdx * 1.4) / 1.4;
+    const monthNum = slotIdx + 4;
+
+    ctx.fillStyle = '#0D0A09';
+    ctx.fillRect(0, 0, W, H);
+    const amb = ctx.createRadialGradient(W * 0.5, H * 0.48, 80, W * 0.5, H * 0.48, H * 0.58);
+    amb.addColorStop(0, 'rgba(130, 68, 28, 0.16)');
+    amb.addColorStop(1, 'rgba(0, 0, 0, 0.38)');
+    ctx.fillStyle = amb;
+    ctx.fillRect(0, 0, W, H);
+
+    // Breathing darkroom slide mount synchronized with Jianying zoom keyframes
+    const baseWinS = W * 0.84;
+    const scaleP = lerp(0.93, 1.03, easeOutCubic(sp));
+    const winS = baseWinS * scaleP;
+    const cx = W * 0.5 + Math.sin(local * 1.4) * 6;
+    const cy = H * 0.475 + Math.cos(local * 1.2) * 5;
+    const winX = cx - winS / 2;
+    const winY = cy - winS / 2;
+
+    const pad = 32;
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,0.82)';
+    ctx.shadowBlur = 42;
+    ctx.shadowOffsetX = 0;
+    ctx.shadowOffsetY = 14;
+    ctx.fillStyle = '#181310';
+    roundRectPath(ctx, winX - pad, winY - pad, winS + pad * 2, winS + pad * 2, 14);
+    ctx.fill();
+    ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0; ctx.shadowOffsetX = 0; ctx.shadowOffsetY = 0;
+    ctx.strokeStyle = 'rgba(255, 200, 140, 0.34)';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    ctx.restore();
+
+    // True-alpha cutout + optional film finish (100% pure clear in cleanV2b!)
+    ctx.clearRect(winX, winY, winS, winS);
+    if (!cleanV2b) drawAlphaSafeCutoutFinish(ctx, winX, winY, winS, winS, frameIdx);
+    ctx.strokeStyle = 'rgba(255, 206, 150, 0.24)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(winX, winY, winS, winS);
+
+    // Tilted diagonal foreground 35mm rails gliding top & bottom
+    ctx.save();
+    ctx.translate(W * 0.5, H * 0.075);
+    ctx.rotate(0.17);
+    drawDecorativeFilmStripAlpha(ctx, -W * 1.1, -92, 184, -local * 210, 0.72);
+    ctx.restore();
+
+    ctx.save();
+    ctx.translate(W * 0.5, H * 0.925);
+    ctx.rotate(0.17);
+    drawDecorativeFilmStripAlpha(ctx, -W * 1.1, -92, 184, local * 185, 0.72);
+    ctx.restore();
+
+    drawQuartzDate(ctx, `'${CFG.year.slice(-2)} ${String(monthNum).padStart(2, '0')}`, winX + winS - 26, winY + winS - 22, 42);
+
+    const capAlpha = clamp(invLerp(0.08, 0.24, sp)) * (1 - clamp(invLerp(0.78, 0.96, sp)));
+    ctx.save();
+    ctx.globalAlpha = capAlpha;
+    ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(255, 198, 122, 0.92)';
+    ctx.font = `700 28px ${FONT_MONO}`;
+    ctx.fillText(`FRAME ${String(monthNum).padStart(2, '0')}A · ${CFG.year}.${String(monthNum).padStart(2, '0')}`, W / 2, H * 0.785);
+    ctx.restore();
+
+    const seam = Math.max(1 - invLerp(0, 0.22, sp), invLerp(0.84, 1, sp));
+    if (!cleanV2b) drawAlphaSafeBurn(ctx, seam * 0.72, (slotIdx * 0.31 + sp) % 1);
+
+  } else if (t < 18.6) {
+    // Act 3 (Slots 10..12 = 10..12月): True physical upward Polaroid ejection out of retro camera slot!
+    const local = t - 12.0;
+    const slotIdx = Math.min(2, Math.floor(local / 2.2));
+    const et = local - slotIdx * 2.2;
+    const monthNum = slotIdx + 10;
+
+    ctx.drawImage(WOOD_BG, 0, 0);
+    const cone = ctx.createRadialGradient(W * 0.5, 0, 20, W * 0.5, H * 0.35, H * 0.62);
+    cone.addColorStop(0, cleanV2b ? 'rgba(255, 212, 128, 0.16)' : 'rgba(255, 212, 128, 0.38)');
+    cone.addColorStop(0.5, cleanV2b ? 'rgba(255, 154, 66, 0.04)' : 'rgba(255, 154, 66, 0.10)');
+    cone.addColorStop(1, 'rgba(0, 0, 0, 0.44)');
+    ctx.fillStyle = cone; ctx.fillRect(0, 0, W, H);
+
+    // Overhead brass pendant lamp silhouette
+    const lampGrad = ctx.createLinearGradient(W * 0.36, 0, W * 0.64, 0);
+    lampGrad.addColorStop(0, '#4E361B'); lampGrad.addColorStop(0.5, '#C4924A'); lampGrad.addColorStop(1, '#3D2914');
+    ctx.fillStyle = lampGrad;
+    ctx.beginPath(); ctx.ellipse(W * 0.5, 12, W * 0.16, 48, 0, 0, Math.PI); ctx.fill();
+
+    const camW = W * 0.74, camH = H * 0.21;
+    const camTopY = H - camH * 0.86;
+    const slotY = camTopY - 6;
+
+    const cardW = W * 0.74;
+    const pad = Math.round(cardW * 0.068);
+    const photoS = cardW - pad * 2;
+    const botPad = Math.round(cardW * 0.19);
+    const cardH = pad + photoS + botPad;
+    const cx = W * 0.5, restCY = H * 0.44;
+
+    // Subtle accumulating Polaroid stack corners behind current card
+    const drawGhostPolaroid = (gx, gy, grot, alpha) => {
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.translate(gx, gy);
+      ctx.rotate(grot);
+      ctx.shadowColor = 'rgba(0,0,0,0.45)';
+      ctx.shadowBlur = 22;
+      ctx.shadowOffsetX = 0;
+      ctx.shadowOffsetY = 10;
+      ctx.fillStyle = '#E6DAC6';
+      roundRectPath(ctx, -cardW * 0.38, -cardH * 0.38, cardW * 0.76, cardH * 0.76, 10);
+      ctx.fill();
+      ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0; ctx.shadowOffsetX = 0; ctx.shadowOffsetY = 0;
+      ctx.fillStyle = '#2B241E';
+      ctx.fillRect(-cardW * 0.32, -cardH * 0.32, cardW * 0.64, cardW * 0.64);
+      ctx.restore();
+    };
+    if (slotIdx >= 1) drawGhostPolaroid(W * 0.27, H * 0.34, -0.09, 0.72);
+    if (slotIdx >= 2) drawGhostPolaroid(W * 0.73, H * 0.35, 0.09, 0.74);
+
+    // Physical upward ejection curve out of camera velvet slot
+    const ejectP = easeOutCubic(invLerp(0.0, 0.82, et));
+    const stepJitter = et < 0.82 ? Math.sin(et * 46) * 2.5 * (1 - ejectP) : 0;
+    const cy = lerp(slotY + cardH * 0.44, restCY, ejectP) + stepJitter;
+    const px = cx - cardW / 2 + pad;
+    const py = cy - cardH / 2 + pad;
+    const flashNow = cleanV2b
+      ? (et < 0.10 ? 1 - et / 0.10 : 0)
+      : (et < 0.24 ? 1 - et / 0.24 : 0);
+
+    // Chemical emulsion stays opaque during fast ejection, preventing any user photo drift!
+    const devP = cleanV2b
+      ? easeOutCubic(invLerp(0.28, 0.95, et))
+      : easeOutCubic(invLerp(0.42, 1.48, et));
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, W, camTopY + 12);
+    ctx.clip();
+
+    // Pale-blue drifting chemical vapor puffs around developing card
+    if (devP < 0.96 && et > 0.14) {
+      const mistA = Math.sin(clamp(invLerp(0.14, 1.48, et)) * Math.PI) * 0.36;
+      for (let m = 0; m < 4; m++) {
+        const mx = cx + Math.sin(local * 1.6 + m * 2.1) * cardW * 0.28;
+        const my = cy + Math.cos(local * 1.3 + m * 1.7) * cardW * 0.18;
+        const mg = ctx.createRadialGradient(mx, my, 10, mx, my, cardW * 0.56);
+        mg.addColorStop(0, `rgba(176, 214, 232, ${mistA})`);
+        mg.addColorStop(1, 'rgba(130, 176, 200, 0)');
+        ctx.fillStyle = mg;
+        ctx.fillRect(cx - cardW, cy - cardW, cardW * 2, cardW * 2);
+      }
+    }
+
+    // Cream Polaroid card body
+    ctx.shadowColor = 'rgba(0,0,0,0.62)';
+    ctx.shadowBlur = 36;
+    ctx.shadowOffsetX = 4;
+    ctx.shadowOffsetY = 14;
+    const pGrad = ctx.createLinearGradient(cx - cardW / 2, cy - cardH / 2, cx + cardW / 2, cy + cardH / 2);
+    pGrad.addColorStop(0, '#FBF6EC'); pGrad.addColorStop(1, '#EDE3D2');
+    ctx.fillStyle = pGrad;
+    roundRectPath(ctx, cx - cardW / 2, cy - cardH / 2, cardW, cardH, 12);
+    ctx.fill();
+    ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0; ctx.shadowOffsetX = 0; ctx.shadowOffsetY = 0;
+
+    // True-alpha transparent cutout + optional film finish
+    ctx.clearRect(px, py, photoS, photoS);
+    if (!cleanV2b) drawAlphaSafeCutoutFinish(ctx, px, py, photoS, photoS, frameIdx);
+
+    // Dark-cyan Polaroid unexposed emulsion clearing smoothly
+    if (devP < 0.99) {
+      const fogAlpha = (1 - devP) * (cleanV2b ? 0.78 : 0.94);
+      const fog = ctx.createRadialGradient(cx, py + photoS * 0.45, photoS * 0.08 * devP, cx, py + photoS * 0.5, photoS * 0.85);
+      fog.addColorStop(0, `rgba(104, 144, 166, ${fogAlpha * 0.78})`);
+      fog.addColorStop(0.55, `rgba(42, 66, 82, ${fogAlpha * 0.94})`);
+      fog.addColorStop(1, `rgba(22, 34, 42, ${fogAlpha})`);
+      ctx.fillStyle = fog;
+      ctx.fillRect(px, py, photoS, photoS);
+    }
+
+    ctx.strokeStyle = 'rgba(30, 20, 14, 0.22)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(px, py, photoS, photoS);
+
+    if (devP > 0.1) {
+      ctx.save();
+      ctx.globalAlpha = clamp(invLerp(0.1, 0.8, devP));
+      drawQuartzDate(ctx, `'${CFG.year.slice(-2)} ${monthNum}`, px + photoS - 22, py + photoS - 18, 36);
+      ctx.restore();
+    }
+    ctx.fillStyle = '#332821';
+    ctx.font = `600 34px ${FONT_HAND}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(`${CFG.year} · ${monthNum} 月高光`, cx, py + photoS + botPad * 0.52);
+    ctx.restore();
+
+    drawRetroCameraTop(ctx, W * 0.5, camTopY, camW, camH, flashNow);
+    if (flashNow > 0.02) {
+      ctx.fillStyle = `rgba(255, 248, 236, ${flashNow * (cleanV2b ? 0.22 : 0.68)})`;
+      ctx.fillRect(0, 0, W, H);
+    }
+
+  } else if (t < act4End) {
+    // Act 4: 6-Photo Symmetrical 2026 Memory Wall with twine, clothespins & golden — 2026 —
+    const local = t - 18.6;
+    ctx.drawImage(WOOD_BG, 0, 0);
+
+    // Warm drifting golden bokeh
+    const rand = seededRand(2027);
+    for (let b = 0; b < 14; b++) {
+      const bx = rand() * W, by = rand() * H, br = 24 + rand() * 70;
+      const bg = ctx.createRadialGradient(bx, by, 2, bx, by, br);
+      bg.addColorStop(0, `rgba(255, 198, 112, ${0.13 + 0.06 * Math.sin(local * 2.2 + b)})`);
+      bg.addColorStop(1, 'rgba(255, 170, 70, 0)');
+      ctx.fillStyle = bg;
+      ctx.beginPath(); ctx.arc(bx, by, br, 0, Math.PI * 2); ctx.fill();
+    }
+
+    // Two subtle sagging warm linen twine strings
+    const drawTwine = (yLeft, yMid) => {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(186, 152, 110, 0.56)';
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.moveTo(0, yLeft);
+      ctx.quadraticCurveTo(W * 0.5, yMid, W, yLeft + 4);
+      ctx.stroke();
+      ctx.restore();
+    };
+    drawTwine(265, 298);
+    drawTwine(1158, 1192);
+
+    const wallSlots = [
+      { cx: 190, cy: 470, label: "'26 春" },
+      { cx: 540, cy: 446, label: "'26 夏" },
+      { cx: 890, cy: 474, label: "'26 光影" },
+      { cx: 190, cy: 1364, label: "'26 秋" },
+      { cx: 540, cy: 1388, label: "'26 冬" },
+      { cx: 890, cy: 1360, label: "'26 相聚" },
+    ];
+    const cardW = 310, pad = 18, photoS = 274, botPad = 50, cardH = pad + photoS + botPad;
+
+    wallSlots.forEach((sl) => {
+      const px = sl.cx - photoS / 2;
+      const py = sl.cy - photoS / 2;
+      const cardX = px - pad;
+      const cardY = py - pad;
+
+      ctx.save();
+      ctx.shadowColor = 'rgba(0,0,0,0.54)';
+      ctx.shadowBlur = 24;
+      ctx.shadowOffsetX = 4;
+      ctx.shadowOffsetY = 12;
+      const pGrad = ctx.createLinearGradient(cardX, cardY, cardX + cardW, cardY + cardH);
+      pGrad.addColorStop(0, '#FBF6EC'); pGrad.addColorStop(1, '#EDE3D2');
+      ctx.fillStyle = pGrad;
+      roundRectPath(ctx, cardX, cardY, cardW, cardH, 8);
+      ctx.fill();
+      ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0; ctx.shadowOffsetX = 0; ctx.shadowOffsetY = 0;
+      ctx.restore();
+
+      drawWoodenClothespin(ctx, sl.cx, cardY, cardW);
+
+      // Exact axis-aligned transparent cutout (274x274) backed by 6 PIP photos in Jianying!
+      ctx.clearRect(px, py, photoS, photoS);
+      if (!cleanV2b) drawAlphaSafeCutoutFinish(ctx, px, py, photoS, photoS, frameIdx);
+      ctx.strokeStyle = 'rgba(30, 20, 14, 0.24)';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(px, py, photoS, photoS);
+
+      ctx.fillStyle = '#332821';
+      ctx.font = `600 22px ${FONT_HAND}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(sl.label, sl.cx, py + photoS + botPad * 0.50);
+    });
+
+    // Center luminous — 2026 — hero band
+    const titleAlpha = easeOutCubic(invLerp(0.15, isV2c ? 0.65 : 0.95, local));
+    ctx.save();
+    ctx.globalAlpha = titleAlpha;
+    const bandGrad = ctx.createRadialGradient(W / 2, H * 0.50, 10, W / 2, H * 0.50, W * 0.52);
+    bandGrad.addColorStop(0, 'rgba(18, 12, 9, 0.88)');
+    bandGrad.addColorStop(1, 'rgba(18, 12, 9, 0)');
+    ctx.fillStyle = bandGrad;
+    ctx.fillRect(0, H * 0.42, W, H * 0.16);
+
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.shadowColor = 'rgba(246, 184, 92, 0.78)';
+    ctx.shadowBlur = 28;
+    ctx.fillStyle = '#F7CA7A';
+    ctx.font = `700 122px ${FONT_SERIF}`;
+    ctx.fillText(`— ${CFG.year} —`, W / 2, H * 0.492);
+    ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0;
+
+    ctx.fillStyle = 'rgba(255, 224, 178, 0.86)';
+    ctx.font = `700 24px ${FONT_MONO}`;
+    ctx.fillText('TWELVE CHAPTERS OF LIGHT', W / 2, H * 0.548);
+    ctx.restore();
+
+    if (!cleanV2b) drawAlphaSafeBurn(ctx, (1 - clamp(invLerp(0.0, 0.55, local))) * 0.65, 0.52);
+
+  } else {
+    // Act 5 Finale: Opaque Polaroid backside handwriting + brisk electric film rewind (no black tail!)
+    const local = t - act4End;
+    ctx.drawImage(WOOD_BG, 0, 0);
+
+    const spot = ctx.createRadialGradient(W * 0.5, H * 0.42, 40, W * 0.5, H * 0.48, H * 0.7);
+    spot.addColorStop(0, 'rgba(255, 192, 108, 0.16)');
+    spot.addColorStop(1, 'rgba(0, 0, 0, 0.58)');
+    ctx.fillStyle = spot; ctx.fillRect(0, 0, W, H);
+
+    const cardW = W * 0.64, cardH = cardW * 1.12;
+    const cardCX = W * 0.50, cardCY = H * 0.33;
+    const scaleX = lerp(0.15, 1.0, easeOutQuart(invLerp(0.0, isV2c ? 0.62 : 0.72, local)));
+
+    ctx.save();
+    ctx.translate(cardCX, cardCY);
+    ctx.rotate(-0.06);
+    ctx.scale(scaleX, 1);
+    ctx.shadowColor = 'rgba(0,0,0,0.65)';
+    ctx.shadowBlur = 40;
+    ctx.shadowOffsetX = 10;
+    ctx.shadowOffsetY = 20;
+    const bg = ctx.createLinearGradient(-cardW / 2, -cardH / 2, cardW / 2, cardH / 2);
+    bg.addColorStop(0, '#F5EBDC'); bg.addColorStop(1, '#E3D3BC');
+    ctx.fillStyle = bg;
+    roundRectPath(ctx, -cardW / 2, -cardH / 2, cardW, cardH, 10); ctx.fill();
+    ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0; ctx.shadowOffsetX = 0; ctx.shadowOffsetY = 0;
+
+    ctx.strokeStyle = 'rgba(92, 72, 54, 0.18)'; ctx.lineWidth = 2;
+    roundRectPath(ctx, -cardW / 2 + 18, -cardH / 2 + 18, cardW - 36, cardH - 36, 6); ctx.stroke();
+
+    const w1 = easeOutCubic(invLerp(isV2c ? 0.50 : 0.65, isV2c ? 1.30 : 1.55, local));
+    const w2 = easeOutCubic(invLerp(isV2c ? 1.05 : 1.30, isV2c ? 1.90 : 2.25, local));
+    const underlineP = easeOutCubic(invLerp(isV2c ? 1.70 : 2.05, isV2c ? 2.25 : 2.65, local));
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#241B16';
+    ctx.font = `600 ${Math.round(cardW * 0.105)}px ${FONT_HAND}`;
+    if (w1 > 0.01) {
+      ctx.save(); ctx.beginPath(); ctx.rect(-cardW / 2, -cardH * 0.25, cardW * w1, cardH * 0.25); ctx.clip();
+      ctx.fillText(CFG.closingLine1, 0, -cardH * 0.11); ctx.restore();
+    }
+    if (w2 > 0.01) {
+      ctx.save(); ctx.beginPath(); ctx.rect(-cardW / 2, 0, cardW * w2, cardH * 0.25); ctx.clip();
+      ctx.fillText(CFG.closingLine2, 0, cardH * 0.09); ctx.restore();
+    }
+    if (underlineP > 0.01) {
+      const ux1 = -cardW * 0.28, ux2 = lerp(ux1, cardW * 0.28, underlineP);
+      ctx.strokeStyle = 'rgba(52, 38, 28, 0.72)'; ctx.lineWidth = 3; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(ux1, cardH * 0.23); ctx.quadraticCurveTo(0, cardH * 0.20, ux2, cardH * 0.22); ctx.stroke();
+    }
+    ctx.restore();
+
+    // Right-side 2026 canister with briskly rewinding darkroom film ribbon + warm light streak
+    const canW = W * 0.26, canH = canW * 1.98, canX = W * 0.68, canY = H * 0.69 - canH / 2;
+    const rwStart = isV2c ? 1.75 : 2.0;
+    const rwEnd = isV2c ? 3.55 : 4.0;
+    const rwRaw = invLerp(rwStart, rwEnd, local);
+    const rwP = easeInOutCubic(rwRaw);
+    const rwSpeed = rwRaw > 0.02 && rwRaw < 0.97 ? Math.sin(rwRaw * Math.PI) : 0;
+
+    if (rwP < 0.99) {
+      ctx.save();
+      ctx.beginPath(); ctx.rect(0, 0, canX + canW * 0.24, H); ctx.clip();
+      const sY = canY + canH * 0.18, sH = canH * 0.64;
+      const tailX = lerp(-W * 1.05, canX + canW * 0.24, rwP);
+      ctx.fillStyle = '#120E0C';
+      ctx.fillRect(tailX, sY, W * 1.5, sH);
+      for (let hx = tailX + 20; hx < canX + 20; hx += 64) {
+        ctx.drawImage(SPROCKET_SPRITE, hx, sY + 10, 48, 34);
+        ctx.drawImage(SPROCKET_SPRITE, hx, sY + sH - 44, 48, 34);
+      }
+      if (rwSpeed > 0.04) {
+        const sg = ctx.createLinearGradient(0, sY, canX + 40, sY);
+        sg.addColorStop(0, 'rgba(255, 165, 65, 0)');
+        sg.addColorStop(0.7, `rgba(255, 178, 78, ${rwSpeed * (cleanV2b ? 0.18 : 0.34)})`);
+        sg.addColorStop(1, `rgba(255, 224, 148, ${rwSpeed * (cleanV2b ? 0.28 : 0.56)})`);
+        ctx.fillStyle = sg;
+        ctx.fillRect(0, sY - 14, canX + 40, sH + 28);
+      }
+      ctx.restore();
+    }
+
+    const clickJolt = local >= rwEnd && local <= rwEnd + 0.22 ? Math.sin((local - rwEnd) * 48) * 3.5 * (1 - (local - rwEnd) / 0.22) : 0;
+    drawFilmCanister(ctx, canX + clickJolt, canY, canW, canH, CFG.year, CFG.filmLabel);
+
+    const sealAlpha = easeOutCubic(invLerp(isV2c ? 2.05 : 2.3, isV2c ? 2.85 : 3.2, local));
+    ctx.save();
+    ctx.globalAlpha = sealAlpha;
+    ctx.textAlign = 'center';
+    ctx.shadowColor = 'rgba(247, 202, 122, 0.55)'; ctx.shadowBlur = 16;
+    ctx.fillStyle = '#F7CA7A';
+    ctx.font = `600 34px ${FONT_SERIF}`;
+    ctx.fillText(`— ${CFG.year} 已封存 · 下一卷 ${Number(CFG.year) + 1} —`, W / 2, H * 0.925);
+    ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0;
+    ctx.restore();
+  }
+}
+
+// ---------- JIANYING 12-MONTH CLEAN V3 OVERLAY RENDERER (16.0s, Big Photo, Zero Haze, Zero Glare!) ----------
+// Strictly pure alpha=0 inside every photo cutout, zero yellow wash, zero circular headlight glare, zero black tail!
+function renderJianyingAlphaOverlayV3(t) {
+  ctx.clearRect(0, 0, W, H);
+
+  // Reusable clean 12-segment month progress bar
+  const drawMonthProgress = (activeMonth) => {
+    const totalW = 720, gap = 8, segW = (totalW - gap * 11) / 12, barH = 4;
+    const x0 = (W - totalW) / 2, y0 = 210;
+    for (let i = 0; i < 12; i++) {
+      ctx.fillStyle = i < activeMonth ? '#F2B866' : 'rgba(255, 255, 255, 0.16)';
+      roundRectPath(ctx, x0 + i * (segW + gap), y0, segW, barH, 2);
+      ctx.fill();
+    }
+  };
+
+  if (t < 9.0) {
+    // Part 1 (0.00s - 9.00s, Months 01..09, 1.0s each): Giant 3:4 minimalist 35mm editorial frame
+    const slotIdx = Math.min(8, Math.floor(t / 1.0));
+    const sp = t - slotIdx * 1.0;
+    const monthNum = slotIdx + 1;
+
+    ctx.fillStyle = '#0E0C0B';
+    ctx.fillRect(0, 0, W, H);
+
+    // Subtle crisp vertical 35mm film perforations on left & right margins (NO blurry glare halo!)
+    const scrollPx = t * 140;
+    const step = 62, off = ((scrollPx % step) + step) % step;
+    ctx.fillStyle = 'rgba(242, 178, 96, 0.72)';
+    for (let hy = -step - off; hy < H + step; hy += step) {
+      roundRectPath(ctx, 27, hy, 24, 34, 5); ctx.fill();
+      roundRectPath(ctx, 1029, hy, 24, 34, 5); ctx.fill();
+    }
+
+    // Thin vertical inner margin accent lines
+    ctx.fillStyle = 'rgba(255, 214, 160, 0.12)';
+    ctx.fillRect(72, 0, 1.5, H);
+    ctx.fillRect(1006.5, 0, 1.5, H);
+
+    // Top editorial header
+    drawMonthProgress(monthNum);
+    ctx.font = `700 22px ${FONT_MONO}`;
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = 'rgba(245, 198, 132, 0.86)';
+    ctx.textAlign = 'left';
+    ctx.fillText(`KODAK ${CFG.filmLabel}`, 82, 276);
+    ctx.textAlign = 'right';
+    ctx.fillText(`ROLL #${CFG.year} · ${String(monthNum).padStart(2, '0')} / 12`, 998, 276);
+
+    // Giant pure-alpha 3:4 cutout (85.6% screen width, ZERO haze/grain/vignette inside!)
+    const winX = 78, winY = 314, winW = 924, winH = 1232;
+    ctx.clearRect(winX, winY, winW, winH);
+
+    // Crisp hairline rim strictly OUTSIDE cutout
+    ctx.strokeStyle = 'rgba(255, 214, 160, 0.28)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(winX - 1, winY - 1, winW + 2, winH + 2);
+
+    // Crisp quartz date stamp inside bottom-right corner
+    drawQuartzDate(ctx, `'${CFG.year.slice(-2)} ${String(monthNum).padStart(2, '0')}`, winX + winW - 24, winY + winH - 20, 38);
+
+    // Clean month label below frame (above Douyin bottom UI zone)
+    const labelA = easeOutCubic(invLerp(0.0, 0.15, sp));
+    ctx.save();
+    ctx.globalAlpha = labelA;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#F4E9D8';
+    ctx.font = `600 34px ${FONT_SERIF}`;
+    ctx.fillText(`${CFG.year} · ${String(monthNum).padStart(2, '0')} 月`, W / 2, 1602);
+    ctx.restore();
+
+  } else if (t < 13.5) {
+    // Part 2 (9.00s - 13.50s, Months 10..12, 1.5s each): Oversized crystal-clear Polaroid (ZERO fog, ZERO giant camera!)
+    const local = t - 9.0;
+    const slotIdx = Math.min(2, Math.floor(local / 1.5));
+    const et = local - slotIdx * 1.5;
+    const monthNum = slotIdx + 10;
+
+    ctx.fillStyle = '#130F0D';
+    ctx.fillRect(0, 0, W, H);
+    const softWarm = ctx.createRadialGradient(W * 0.5, H * 0.48, 80, W * 0.5, H * 0.48, H * 0.62);
+    softWarm.addColorStop(0, 'rgba(90, 56, 30, 0.14)');
+    softWarm.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = softWarm;
+    ctx.fillRect(0, 0, W, H);
+
+    drawMonthProgress(monthNum);
+
+    const cardW = 940, pad = 44, photoW = 852, photoH = 980, botPad = 176, cardH = 1200;
+    const riseY = lerp(36, 0, easeOutCubic(invLerp(0.0, 0.22, et)));
+    const cardX = 70, cardY = 310 + riseY;
+    const px = cardX + pad, py = cardY + pad;
+
+    ctx.save();
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.56)';
+    ctx.shadowBlur = 36;
+    ctx.shadowOffsetX = 0;
+    ctx.shadowOffsetY = 16;
+    const pGrad = ctx.createLinearGradient(cardX, cardY, cardX + cardW, cardY + cardH);
+    pGrad.addColorStop(0, '#FBF6EC');
+    pGrad.addColorStop(1, '#EFE5D5');
+    ctx.fillStyle = pGrad;
+    roundRectPath(ctx, cardX, cardY, cardW, cardH, 12);
+    ctx.fill();
+    ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0; ctx.shadowOffsetX = 0; ctx.shadowOffsetY = 0;
+    ctx.restore();
+
+    // 100% pure transparent cutout from frame 1 (NO cyan fog, NO flashbang!)
+    ctx.clearRect(px, py, photoW, photoH);
+    ctx.strokeStyle = 'rgba(30, 20, 14, 0.18)';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(px - 0.75, py - 0.75, photoW + 1.5, photoH + 1.5);
+
+    drawQuartzDate(ctx, `'${CFG.year.slice(-2)} ${monthNum}`, px + photoW - 24, py + photoH - 20, 38);
+
+    ctx.fillStyle = '#2E241E';
+    ctx.font = `600 38px ${FONT_HAND}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(`${CFG.year} · ${monthNum} 月高光`, W / 2, py + photoH + botPad * 0.52);
+
+  } else {
+    // Part 3 (13.50s - 16.00s, 2.5s): Clean Polaroid backside calligraphy + compact rewind canister seal (NO black tail!)
+    const local = t - 13.5;
+    ctx.fillStyle = '#120E0C';
+    ctx.fillRect(0, 0, W, H);
+    const softWarm = ctx.createRadialGradient(W * 0.5, 760, 60, W * 0.5, 760, H * 0.58);
+    softWarm.addColorStop(0, 'rgba(110, 70, 34, 0.16)');
+    softWarm.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = softWarm;
+    ctx.fillRect(0, 0, W, H);
+
+    // Tilted textured cream Polaroid backside flipping smoothly in
+    const cardW = 680, cardH = 760;
+    const scaleX = lerp(0.18, 1.0, easeOutQuart(invLerp(0.0, 0.42, local)));
+    ctx.save();
+    ctx.translate(540, 720);
+    ctx.rotate(-0.045);
+    ctx.scale(scaleX, 1);
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.62)';
+    ctx.shadowBlur = 38;
+    ctx.shadowOffsetX = 8;
+    ctx.shadowOffsetY = 18;
+    const bg = ctx.createLinearGradient(-cardW / 2, -cardH / 2, cardW / 2, cardH / 2);
+    bg.addColorStop(0, '#F5EBDC');
+    bg.addColorStop(1, '#E5D5BF');
+    ctx.fillStyle = bg;
+    roundRectPath(ctx, -cardW / 2, -cardH / 2, cardW, cardH, 10);
+    ctx.fill();
+    ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0; ctx.shadowOffsetX = 0; ctx.shadowOffsetY = 0;
+
+    ctx.strokeStyle = 'rgba(92, 72, 54, 0.18)';
+    ctx.lineWidth = 2;
+    roundRectPath(ctx, -cardW / 2 + 18, -cardH / 2 + 18, cardW - 36, cardH - 36, 6);
+    ctx.stroke();
+
+    const w1 = easeOutCubic(invLerp(0.32, 0.92, local));
+    const w2 = easeOutCubic(invLerp(0.78, 1.42, local));
+    const underlineP = easeOutCubic(invLerp(1.28, 1.72, local));
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#241B16';
+    ctx.font = `600 72px ${FONT_HAND}`;
+    if (w1 > 0.01) {
+      ctx.save();
+      ctx.beginPath(); ctx.rect(-cardW / 2, -cardH * 0.25, cardW * w1, cardH * 0.25); ctx.clip();
+      ctx.fillText(CFG.closingLine1, 0, -cardH * 0.11);
+      ctx.restore();
+    }
+    if (w2 > 0.01) {
+      ctx.save();
+      ctx.beginPath(); ctx.rect(-cardW / 2, 0, cardW * w2, cardH * 0.25); ctx.clip();
+      ctx.fillText(CFG.closingLine2, 0, cardH * 0.09);
+      ctx.restore();
+    }
+    if (underlineP > 0.01) {
+      const ux1 = -cardW * 0.28, ux2 = lerp(ux1, cardW * 0.28, underlineP);
+      ctx.strokeStyle = 'rgba(52, 38, 28, 0.72)';
+      ctx.lineWidth = 3;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(ux1, cardH * 0.23);
+      ctx.quadraticCurveTo(0, cardH * 0.20, ux2, cardH * 0.22);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // Compact refined 2026 canister with crisp rewinding 35mm strip (NO circular glare!)
+    const canW = 210, canH = 400, canX = 760, canY = 1210;
+    const rwP = easeInOutCubic(invLerp(0.95, 1.92, local));
+    if (rwP < 0.995) {
+      ctx.save();
+      ctx.beginPath(); ctx.rect(0, 0, canX + canW * 0.22, H); ctx.clip();
+      const sY = canY + 72, sH = 256;
+      const tailX = lerp(-W * 0.95, canX + canW * 0.22, rwP);
+      ctx.fillStyle = '#181310';
+      ctx.fillRect(tailX, sY, W * 1.4, sH);
+      ctx.fillStyle = 'rgba(242, 178, 96, 0.72)';
+      for (let hx = tailX + 20; hx < canX + 20; hx += 58) {
+        roundRectPath(ctx, hx, sY + 14, 30, 22, 4); ctx.fill();
+        roundRectPath(ctx, hx, sY + sH - 36, 30, 22, 4); ctx.fill();
+      }
+      ctx.restore();
+    }
+    const clickJolt = local >= 1.92 && local <= 2.10 ? Math.sin((local - 1.92) * 52) * 3.0 * (1 - (local - 1.92) / 0.18) : 0;
+    drawFilmCanister(ctx, canX + clickJolt, canY, canW, canH, CFG.year, CFG.filmLabel);
+
+    const sealAlpha = easeOutCubic(invLerp(1.15, 1.70, local));
+    ctx.save();
+    ctx.globalAlpha = sealAlpha;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#F7CA7A';
+    ctx.font = `600 32px ${FONT_SERIF}`;
+    ctx.fillText(`— ${CFG.year} 已封存 · 下一卷 ${Number(CFG.year) + 1} —`, W / 2, 1735);
+    ctx.restore();
+  }
+}
+
+// ---------- Init & Frame Dispatcher ----------
+window.initFilm = async function initFilm(cfg) {
+  CFG = cfg;
+  T = cfg.timings;
+  W = cfg.width; H = cfg.height; FPS = cfg.fps || 30;
+  canvas.width = W; canvas.height = H;
+  ctx = canvas.getContext('2d', { alpha: !!cfg.alphaOverlay });
+
+  WOOD_BG = buildWoodBackdrop(W, H);
+  GRAIN_TILES = buildGrainTiles();
+  ALPHA_GRAIN_TILES = (cfg.alphaOverlay && cfg.overlayVersion !== 3 && cfg.overlayVersion !== 22 && cfg.overlayVersion !== 23) ? buildAlphaGrainTiles() : [];
+  SPROCKET_SPRITE = buildSprocketSprite();
+  CACHED_WALL_SLOTS = null;
+
+  PHOTOS = [];
+  if (!cfg.alphaOverlay) {
+    for (let i = 0; i < cfg.photos.length; i++) {
+      const item = cfg.photos[i];
+      const img = await new Promise((resolve, reject) => {
+        const im = new Image();
+        im.crossOrigin = 'anonymous';
+        im.onload = () => resolve(im);
+        im.onerror = reject;
+        im.src = item.url;
+      });
+      const gradedCanvas = gradePhotoToCanvas(img, cfg.film || 'portra400', item.date, 760);
+      const softBlurCanvas = makePreBlurredCanvas(gradedCanvas, 220, 6);
+      const ambientBlurCanvas = makePreBlurredCanvas(gradedCanvas, 96, 10);
+      PHOTOS.push({ ...item, img, gradedCanvas, softBlurCanvas, ambientBlurCanvas });
+    }
+  }
+  return { ok: true, count: PHOTOS.length, alphaOverlay: !!cfg.alphaOverlay };
+};
+
+window.renderFrame = function renderFrame(frameIdx) {
+  const t = frameIdx / FPS;
+  if (CFG.alphaOverlay) {
+    if (CFG.overlayVersion === 3) renderJianyingAlphaOverlayV3(t);
+    else renderJianyingAlphaOverlay(t, frameIdx);
+    return;
+  }
+
+  const weaveX = Math.sin(frameIdx * 0.73) * 0.7;
+  const weaveY = Math.cos(frameIdx * 1.19) * 0.6;
+  ctx.save();
+  ctx.translate(weaveX, weaveY);
+
+  if (t < T.act1End) renderAct1(t);
+  else if (t < T.act2End) renderAct2(t);
+  else if (t < T.act3End) renderAct3(t);
+  else if (t < T.act4End) renderAct4(t);
+  else renderAct5(t);
+
+  ctx.restore();
+
+  const tile = GRAIN_TILES[Math.floor(frameIdx / 2) % GRAIN_TILES.length];
+  ctx.save();
+  ctx.globalCompositeOperation = 'overlay';
+  ctx.globalAlpha = 0.22;
+  ctx.fillStyle = ctx.createPattern(tile, 'repeat');
+  ctx.fillRect(0, 0, W, H);
+  ctx.restore();
+
+  const v = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.36, W / 2, H / 2, Math.max(W, H) * 0.75);
+  v.addColorStop(0, 'rgba(0,0,0,0)');
+  v.addColorStop(1, 'rgba(8, 5, 3, 0.34)');
+  ctx.fillStyle = v;
+  ctx.fillRect(0, 0, W, H);
+};
+</script>
+</body>
+</html>
